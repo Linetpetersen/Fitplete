@@ -1,0 +1,14 @@
+@using Microsoft.AspNetCore.Components.Authorization
+
+<nav class="d-flex flex-column p-3 gap-2">
+    <AuthorizeView>
+        <Authorized>
+            <a href="/">Forside</a>
+            <a href="/profile">Min profil</a>
+        </Authorized>
+        <NotAuthorized>
+            <a href="/login">Log ind</a>
+            <a href="/register">Opret konto</a>
+        </NotAuthorized>
+    </AuthorizeView>
+</nav>

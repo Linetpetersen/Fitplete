@@ -1,0 +1,84 @@
+@page "/register"
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@inject AccountApiService Account
+@inject NavigationManager Navigation
+
+<h1>Opret konto</h1>
+
+<EditForm Model="_model" OnValidSubmit="RegisterAsync" FormName="register">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="mb-3">
+        <label class="form-label" for="model-username">Brugernavn</label>
+        <InputText id="model-username" class="form-control" @bind-Value="_model.UserName" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-email">E-mail</label>
+        <InputText id="model-email" autocomplete="email" class="form-control" type="email" @bind-Value="_model.Email" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-password">Adgangskode</label>
+        <InputText id="model-password" autocomplete="new-password" class="form-control" type="password" @bind-Value="_model.Password" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-birthdate">Fødselsdato</label>
+        <InputDate id="model-birthdate" class="form-control" @bind-Value="_model.BirthDate" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-gender">Køn (valgfrit)</label>
+        <InputText id="model-gender" class="form-control" @bind-Value="_model.Gender" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-heightcm">Højde i cm (valgfrit)</label>
+        <InputNumber id="model-heightcm" class="form-control" @bind-Value="_model.HeightCm" />
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="model-weightkg">Vægt i kg (valgfrit)</label>
+        <InputNumber id="model-weightkg" class="form-control" @bind-Value="_model.WeightKg" />
+    </div>
+
+    <button class="btn btn-primary" type="submit" disabled="@_busy">Opret konto</button>
+</EditForm>
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="text-danger mt-3" role="alert">@_error</p>
+}
+
+<p class="mt-3"><a href="/login">Tilbage til login</a></p>
+
+@code {
+    private readonly RegisterRequest _model = new();
+    private bool _busy;
+    private string? _error;
+
+    private async Task RegisterAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Account.RegisterAsync(_model);
+            Navigation.NavigateTo("/login");
+        }
+        catch (ApiRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Serveren kan ikke kontaktes. Prøv igen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen tog for lang tid. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

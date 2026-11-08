@@ -1,0 +1,103 @@
+@host = https://localhost:7095
+@accessToken = PASTE_ACCESS_TOKEN_HERE
+@refreshToken = PASTE_REFRESH_TOKEN_HERE
+
+# Start with the https launch profile. Use a fresh email if this test account exists.
+# Copy tokens from Login into the variables above; replace them again after Refresh.
+# Delete account last. Never commit real tokens to this file.
+
+### Register
+
+POST {{host}}/api/account/register
+Content-Type: application/json
+
+{
+  "userName": "TestUser",
+  "email": "fitplete-test@example.com",
+  "password": "ExamplePassword123!",
+  "birthDate": "2000-01-01",
+  "gender": null,
+  "heightCm": 170,
+  "weightKg": 65
+}
+
+### Login
+
+POST {{host}}/api/account/login
+Content-Type: application/json
+
+{
+  "email": "fitplete-test@example.com",
+  "password": "ExamplePassword123!"
+}
+
+### Get profile without authorization
+
+GET {{host}}/api/account/me
+
+### Get profile with authorization
+
+GET {{host}}/api/account/me
+Authorization: Bearer {{accessToken}}
+
+### Update profile
+
+PUT {{host}}/api/account/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "userName": "UpdatedUser",
+  "email": "fitplete-test@example.com",
+  "birthDate": "2000-01-01",
+  "gender": null,
+  "heightCm": 175,
+  "weightKg": 70
+}
+
+### Refresh session
+# Replace both token variables with the returned values after a successful refresh.
+
+POST {{host}}/api/account/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Change password
+# Revokes all refresh sessions. Log in again with the new password afterwards.
+
+PUT {{host}}/api/account/password
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "currentPassword": "ExamplePassword123!",
+  "newPassword": "NewExamplePassword123!"
+}
+
+### Login after password change
+
+POST {{host}}/api/account/login
+Content-Type: application/json
+
+{
+  "email": "fitplete-test@example.com",
+  "password": "NewExamplePassword123!"
+}
+
+### Logout
+# Use the refresh token from the latest login.
+
+POST {{host}}/api/account/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+### Delete account
+
+DELETE {{host}}/api/account/me
+Authorization: Bearer {{accessToken}}

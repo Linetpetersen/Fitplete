@@ -1,0 +1,10 @@
+<Solution>
+  <Project Path="Fitplete.API/Fitplete.API.csproj" Id="3c50fde8-f2b2-4542-ad1a-2a86e79baf88" />
+  <Project Path="Fitplete.Application/Fitplete.Application.csproj" Id="48c1d229-433b-4d98-bcec-d3f084d51c82" />
+  <Project Path="Fitplete.Domain/Fitplete.Domain.csproj" Id="90fdf1b8-ed44-4566-b216-08c05237d6da" />
+  <Project Path="Fitplete.Infrastructure/Fitplete.Infrastructure.csproj" Id="375810bb-8516-4e61-914d-379ef7e0836e" />
+  <Project Path="Fitplete.Mobile/Fitplete.Mobile.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+  <Project Path="Fitplete.Tests/Fitplete.Tests.csproj" Id="81d3e920-ac5c-4632-b1b2-a1dafaed5c7e" />
+</Solution>

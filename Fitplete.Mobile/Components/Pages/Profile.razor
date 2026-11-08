@@ -1,0 +1,255 @@
+@page "/profile"
+@using Microsoft.AspNetCore.Authorization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@attribute [Authorize]
+@inject AccountApiService Account
+@inject NavigationManager Navigation
+
+<h1>Min profil</h1>
+
+@if (_loading)
+{
+    <p>Henter profil ...</p>
+}
+else if (_profile is not null)
+{
+    <EditForm Model="_profile" OnValidSubmit="SaveProfileAsync" FormName="profile">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label class="form-label" for="profile-username">Brugernavn</label>
+            <InputText id="profile-username" class="form-control" @bind-Value="_profile.UserName" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="profile-email">E-mail</label>
+            <InputText id="profile-email" autocomplete="email" class="form-control" type="email" @bind-Value="_profile.Email" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="profile-birthdate">Fødselsdato</label>
+            <InputDate id="profile-birthdate" class="form-control" @bind-Value="_profile.BirthDate" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="profile-gender">Køn (valgfrit)</label>
+            <InputText id="profile-gender" class="form-control" @bind-Value="_profile.Gender" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="profile-heightcm">Højde i cm</label>
+            <InputNumber id="profile-heightcm" class="form-control" @bind-Value="_profile.HeightCm" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="profile-weightkg">Vægt i kg</label>
+            <InputNumber id="profile-weightkg" class="form-control" @bind-Value="_profile.WeightKg" />
+        </div>
+
+        <button class="btn btn-primary" type="submit" disabled="@_busy">Gem profil</button>
+    </EditForm>
+
+    <hr />
+    <h2>Skift adgangskode</h2>
+    <EditForm Model="_password" OnValidSubmit="ChangePasswordAsync" FormName="password">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+
+        <div class="mb-3">
+            <label class="form-label" for="password-currentpassword">Nuværende adgangskode</label>
+            <InputText id="password-currentpassword" autocomplete="current-password" class="form-control" type="password" @bind-Value="_password.CurrentPassword" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password-newpassword">Ny adgangskode</label>
+            <InputText id="password-newpassword" autocomplete="new-password" class="form-control" type="password" @bind-Value="_password.NewPassword" />
+        </div>
+
+        <button class="btn btn-outline-primary" type="submit" disabled="@_busy">Skift adgangskode</button>
+    </EditForm>
+
+    <hr />
+    <button class="btn btn-outline-secondary" type="button" disabled="@_busy" @onclick="LogoutAsync">Log ud</button>
+
+    <h2 class="mt-4">Slet konto</h2>
+    @if (!_confirmDelete)
+    {
+        <button class="btn btn-outline-danger" type="button" disabled="@_busy" @onclick="AskDelete">Slet min konto</button>
+    }
+    else
+    {
+        <p class="text-danger">Denne handling kan ikke fortrydes. Vil du slette kontoen permanent?</p>
+        <button class="btn btn-danger me-2" type="button" disabled="@_busy" @onclick="DeleteAccountAsync">Ja, slet kontoen</button>
+        <button class="btn btn-outline-secondary" type="button" @onclick="CancelDelete">Annuller</button>
+    }
+}
+
+@if (!string.IsNullOrWhiteSpace(_message))
+{
+    <p class="mt-3" role="status">@_message</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="text-danger mt-3" role="alert">@_error</p>
+}
+
+@code {
+    private UpdateProfileRequest? _profile;
+    private readonly ChangePasswordRequest _password = new();
+    private bool _loading = true;
+    private bool _busy;
+    private bool _confirmDelete;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            UserProfile user = await Account.GetProfileAsync();
+            _profile = new UpdateProfileRequest
+            {
+                UserName = user.UserName,
+                Email = user.Email,
+                BirthDate = user.BirthDate,
+                Gender = user.Gender,
+                HeightCm = user.HeightCm,
+                WeightKg = user.WeightKg
+            };
+        }
+        catch (ApiRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke hente profilen. Kontrollér API-forbindelsen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen tog for lang tid. Prøv igen.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveProfileAsync()
+    {
+        if (_profile is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _message = null;
+
+        try
+        {
+            await Account.UpdateProfileAsync(_profile);
+            _message = "Profilen er gemt.";
+        }
+        catch (ApiRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke gemme profilen. Kontrollér API-forbindelsen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen tog for lang tid. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        _busy = true;
+        _error = null;
+        _message = null;
+
+        try
+        {
+            await Account.ChangePasswordAsync(_password);
+            Navigation.NavigateTo("/login");
+        }
+        catch (ApiRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke ændre adgangskoden. Kontrollér API-forbindelsen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen tog for lang tid. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task LogoutAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            bool revoked = await Account.LogoutAsync();
+            Navigation.NavigateTo(revoked ? "/login" : "/login?logoutLocalOnly=true");
+        }
+        catch (Exception)
+        {
+            _error = "Kunne ikke rydde login i enhedens sikre lagring. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void AskDelete()
+    {
+        _confirmDelete = true;
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDelete = false;
+    }
+
+    private async Task DeleteAccountAsync()
+    {
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            await Account.DeleteAccountAsync();
+            Navigation.NavigateTo("/register");
+        }
+        catch (ApiRequestException exception)
+        {
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke slette kontoen. Kontrollér API-forbindelsen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen tog for lang tid. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

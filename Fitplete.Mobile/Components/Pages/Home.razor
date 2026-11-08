@@ -1,0 +1,10 @@
+@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using Fitplete.Mobile.Services
+@attribute [Authorize]
+@inject AccountApiService Account
+
+<h1>Fitplete</h1>
+<p>Velkommen, @Account.CurrentUser?.UserName!</p>
+<p>Her kan du se og opdatere dine profiloplysninger.</p>
+<a class="btn btn-primary" href="/profile">Min profil</a>

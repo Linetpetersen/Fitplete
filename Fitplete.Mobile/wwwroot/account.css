@@ -1,0 +1,31 @@
+:root { color-scheme: light; font-family: system-ui, -apple-system, sans-serif; color: #17352d; background: #f5f7f3; }
+* { box-sizing: border-box; }
+body { margin: 0; font-size: 16px; line-height: 1.55; }
+a { color: #246b4d; text-underline-offset: .2em; }
+.app-header { padding: 1.1rem 1.35rem; background: #fff; border-bottom: 1px solid #dde6dc; }
+.brand { font-size: 1.65rem; font-weight: 800; letter-spacing: -.06em; text-decoration: none; color: #17352d; }
+.brand span { color: #68a34d; }
+.app-header nav { display: flex; gap: 1.25rem; margin-top: .6rem; font-size: .95rem; }
+.account-content { width: min(100%, 640px); margin: 0 auto; padding: 1.6rem 1.35rem 3rem; }
+h1 { margin: 0 0 1rem; font-size: 1.9rem; line-height: 1.2; letter-spacing: -.04em; }
+h2 { font-size: 1.3rem; line-height: 1.3; }
+p { margin: .8rem 0 1.2rem; }
+.mb-3 { margin-bottom: 1rem; }
+.mt-3 { margin-top: 1rem; }
+.mt-4 { margin-top: 1.75rem; }
+.me-2 { margin-right: .5rem; }
+.form-label { display: block; font-size: .9rem; font-weight: 650; margin-bottom: .35rem; }
+.form-control { display: block; width: 100%; min-height: 48px; border: 1px solid #b6c6b9; border-radius: 9px; background: #fff; color: #17352d; font: inherit; padding: .65rem .8rem; }
+.form-control:focus { outline: 3px solid #b8d5aa; outline-offset: 1px; border-color: #246b4d; }
+.btn { display: inline-block; min-height: 46px; border: 1px solid transparent; border-radius: 9px; padding: .7rem 1.1rem; font: inherit; font-weight: 650; text-decoration: none; cursor: pointer; }
+.btn-primary { background: #246b4d; color: #fff; }
+.btn-outline-primary, .btn-outline-secondary { border-color: #638570; background: #fff; color: #246b4d; }
+.btn-danger { background: #a62932; color: #fff; }
+.btn-outline-danger { border-color: #a62932; background: #fff; color: #a62932; }
+.btn:disabled { opacity: .55; cursor: wait; }
+.text-danger, .validation-message, .validation-errors { color: #a62932; }
+.text-warning { color: #82570b; }
+[role=alert] { padding: .8rem; border-radius: 9px; background: #fff0e8; overflow-wrap: anywhere; }
+[role=status] { padding: .8rem; border-radius: 9px; background: #e1efda; }
+hr { border: 0; border-top: 1px solid #d3dfd1; margin: 1.8rem 0; }
+@media (min-width: 720px) { .account-content { margin-top: 1.8rem; background: #fff; border: 1px solid #dde6dc; border-radius: 18px; padding: 2rem; } }

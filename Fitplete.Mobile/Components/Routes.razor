@@ -1,0 +1,70 @@
+@using Microsoft.AspNetCore.Components.Authorization
+@using Fitplete.Mobile.Services
+@inject AccountApiService Account
+
+<CascadingAuthenticationState>
+    @if (!string.IsNullOrWhiteSpace(_restoreError))
+    {
+        <p class="text-danger" role="alert">@_restoreError</p>
+        <button class="btn btn-outline-primary" @onclick="RestoreAsync" disabled="@(!_ready)">Prøv forbindelsen igen</button>
+    }
+    @if (!_ready)
+    {
+        <p>Kontrollerer login ...</p>
+    }
+    else
+    {
+        <Router AppAssembly="@typeof(MauiProgram).Assembly">
+            <Found Context="routeData">
+                <AuthorizeRouteView RouteData="@routeData" DefaultLayout="@typeof(Layout.MainLayout)">
+                    <NotAuthorized>
+                        <RedirectToLogin />
+                    </NotAuthorized>
+                </AuthorizeRouteView>
+                <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+            </Found>
+            <NotFound>
+                <LayoutView Layout="@typeof(Layout.MainLayout)">
+                    <p>Siden findes ikke.</p>
+                </LayoutView>
+            </NotFound>
+        </Router>
+    }
+</CascadingAuthenticationState>
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RestoreAsync();
+    }
+
+    private async Task RestoreAsync()
+    {
+        _ready = false;
+        _restoreError = null;
+        try
+        {
+            await Account.RestoreAsync();
+        }
+        catch (Fitplete.Mobile.Models.ApiRequestException exception)
+        {
+            _restoreError = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _restoreError = "API'et kunne ikke kontaktes. Log ind, når forbindelsen virker.";
+        }
+        catch (TaskCanceledException)
+        {
+            _restoreError = "Forbindelsen til API'et fik timeout.";
+        }
+        finally
+        {
+            _ready = true;
+        }
+    }
+
+    private string? _restoreError;
+}
