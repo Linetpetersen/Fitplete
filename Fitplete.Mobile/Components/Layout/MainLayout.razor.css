@@ -1,0 +1,12 @@
+.fitplete-app-shell {
+    min-height: 100dvh;
+    background: #FFF7F9;
+}
+
+.fitplete-app-main {
+    min-width: 0;
+    background: #FFF7F9;
+    width: min(100%, 720px);
+    margin: 0 auto;
+    padding: 0 18px 32px;
+}

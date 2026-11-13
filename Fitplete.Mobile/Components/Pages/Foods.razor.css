@@ -1,0 +1,14 @@
+.d-flex { display: flex; align-items: center; }
+.gap-2 { gap: .5rem; }
+.flex-wrap { flex-wrap: wrap; }
+.d-flex > .form-control { flex: 1; min-width: 0; }
+.card { border: 1px solid var(--fitplete-border, #EBD7DE); border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+.p-3 { padding: 1rem; }
+.mb-2 { margin-bottom: .7rem; }
+.mb-4 { margin-bottom: 1.5rem; }
+.h5 { margin: 0 0 .6rem; font-size: 1.05rem; }
+.nutrition-caption { margin: 0 0 .3rem; font-size: .85rem; color: var(--fitplete-muted, #6F5B63); }
+.btn-success { background: var(--fitplete-primary, #901F46); color: #fff; }
+.btn-secondary { border-color: var(--fitplete-border, #EBD7DE); background: #fff; color: var(--fitplete-primary, #901F46); }
+.btn-sm { min-height: 44px; padding: .5rem .8rem; font-size: .95rem; }
+.alert-warning { padding: 1rem; border: 1px solid #debd76; border-radius: 12px; background: #fff4dc; }

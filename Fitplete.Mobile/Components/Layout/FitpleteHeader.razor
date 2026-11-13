@@ -1,0 +1,213 @@
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Routing
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<header class="fitplete-global-header">
+    <div class="fitplete-topbar">
+        <AuthorizeView>
+            <Authorized>
+                <a class="fitplete-header-button" href="/profile" aria-label="Åbn min profil" title="Min profil">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M4.5 21a7.5 7.5 0 0 1 15 0" />
+                    </svg>
+                </a>
+            </Authorized>
+            <NotAuthorized>
+                <span class="fitplete-header-placeholder" aria-hidden="true"></span>
+            </NotAuthorized>
+        </AuthorizeView>
+
+        <a class="fitplete-header-brand" href="/" aria-label="Fitplete, gå til forsiden">Fitplete<span>.</span></a>
+
+        <AuthorizeView>
+            <Authorized>
+                <a class="fitplete-header-button" href="@MonthUrl" aria-label="Åbn månedsoversigt" title="Månedsoversigt">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="5" width="18" height="16" rx="2" />
+                        <path d="M7 3v4M17 3v4M3 10h18" />
+                    </svg>
+                </a>
+            </Authorized>
+            <NotAuthorized>
+                <span class="fitplete-header-placeholder" aria-hidden="true"></span>
+            </NotAuthorized>
+        </AuthorizeView>
+    </div>
+
+    @if (ShowBack)
+    {
+        <a class="fitplete-back-link" href="@BackUrl" aria-label="Tilbage">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+            </svg>
+            <span>Tilbage</span>
+        </a>
+    }
+</header>
+
+@code {
+    private string CurrentPath
+    {
+        get
+        {
+            string path = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant();
+            return string.IsNullOrWhiteSpace(path) ? "/" : path;
+        }
+    }
+
+    private string? DateFromQuery
+    {
+        get
+        {
+            string query = new Uri(Navigation.Uri).Query.TrimStart('?');
+
+            foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] pieces = part.Split('=', 2);
+
+                if (pieces.Length != 2 ||
+                    !pieces[0].Equals("date", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string candidate = Uri.UnescapeDataString(pieces[1]);
+
+                if (DateOnly.TryParseExact(
+                    candidate,
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.None,
+                    out _))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private string? MealAddReturnUrl
+    {
+        get
+        {
+            string query = new Uri(Navigation.Uri).Query.TrimStart('?');
+
+            foreach (string part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] pieces = part.Split('=', 2);
+
+                if (pieces.Length != 2 ||
+                    !pieces[0].Equals("returnUrl", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                string candidate = Uri.UnescapeDataString(pieces[1]);
+
+                if (candidate.Equals("/meals/add", StringComparison.OrdinalIgnoreCase) ||
+                    candidate.StartsWith("/meals/add?", StringComparison.OrdinalIgnoreCase))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
+        }
+    }
+
+    private bool ShowBack
+    {
+        get
+        {
+            return CurrentPath != "/" &&
+                   CurrentPath != "/login" &&
+                   CurrentPath != "/register";
+        }
+    }
+
+    private string MonthUrl
+    {
+        get
+        {
+            string? date = DateFromQuery;
+            return date is null ? "/?view=month" : $"/?view=month&date={date}";
+        }
+    }
+
+    private string BackUrl
+    {
+        get
+        {
+            string? date = DateFromQuery;
+            string query = date is null ? string.Empty : $"?date={date}";
+
+            if (CurrentPath == "/recipes/create" || CurrentPath.StartsWith("/recipes/edit/", StringComparison.OrdinalIgnoreCase))
+            {
+                string separator = date is null ? "?" : "&";
+                return MealAddReturnUrl ?? $"/meals/add{query}{separator}mealType={MealTypeFromQuery}&tab=my-recipes";
+            }
+
+            if (CurrentPath == "/foods/create" || CurrentPath.StartsWith("/foods/edit/", StringComparison.OrdinalIgnoreCase))
+            {
+                string separator = date is null ? "?" : "&";
+                return MealAddReturnUrl ?? $"/meals/add{query}{separator}mealType={MealTypeFromQuery}&tab=my-foods";
+            }
+
+            if (CurrentPath == "/meals/add" || CurrentPath == "/nutrition/goals")
+            {
+                return $"/meals{query}";
+            }
+
+            if (CurrentPath == "/meals")
+            {
+                return $"/{query}";
+            }
+
+            if (CurrentPath == "/foods" || CurrentPath == "/foods/create" || CurrentPath == "/recipes")
+            {
+                string separator = date is null ? "?" : "&";
+                return $"/meals/add{query}{separator}mealType={MealTypeFromQuery}";
+            }
+
+            return "/";
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private int MealTypeFromQuery
+    {
+        get
+        {
+            foreach (string part in new Uri(Navigation.Uri).Query.TrimStart('?').Split('&'))
+            {
+                string[] pair = part.Split('=', 2);
+                if (pair.Length == 2 && pair[0].Equals("mealType", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(Uri.UnescapeDataString(pair[1]), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out int type) && type is >= 1 and <= 4)
+                {
+                    return type;
+                }
+            }
+            return 1;
+        }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

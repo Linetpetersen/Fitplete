@@ -167,6 +167,28 @@ public sealed class AccountApiService
         return revokedOnServer;
     }
 
+    internal async Task<T> SendAuthorizedJsonAsync<T>(
+        HttpMethod method,
+        string url,
+        object? body = null)
+    {
+        using HttpResponseMessage response =
+            await SendAuthorizedAsync(method, url, body);
+
+        await EnsureSuccessAsync(response);
+        return await ReadRequiredAsync<T>(response);
+    }
+
+    internal async Task SendAuthorizedNoContentAsync(
+        HttpMethod method,
+        string url)
+    {
+        using HttpResponseMessage response =
+            await SendAuthorizedAsync(method, url);
+
+        await EnsureSuccessAsync(response);
+    }
+
     private async Task<HttpResponseMessage> SendAuthorizedAsync(
         HttpMethod method,
         string url,

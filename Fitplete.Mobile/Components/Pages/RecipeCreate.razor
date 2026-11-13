@@ -1,0 +1,489 @@
+@page "/recipes/create"
+@page "/recipes/edit/{RecipeId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject RecipeApiService RecipeApi
+@inject AccountApiService AccountApi
+@inject FoodApiService FoodApi
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsEditing ? "Rediger opskrift" : "Opret opskrift") – Fitplete</PageTitle>
+
+<main class="recipe-create-page">
+    <h1>@(IsEditing ? "Rediger opskrift" : "Opret opskrift")</h1>
+    <p class="recipe-create-intro">Navngiv opskriften, vælg ingredienser og angiv antal portioner.</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="alert alert-danger" role="alert">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Indlæser opskrift ...</p>
+    }
+    else if (_ready)
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="recipe-create">
+            <fieldset disabled="@_busy">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <div class="recipe-create-field">
+                    <label for="recipe-name">Opskriftens navn *</label>
+                    <InputText id="recipe-name" class="form-control" aria-required="true" placeholder="Fx wok med tofu" @bind-Value="_form.Name" />
+                </div>
+
+                <div class="recipe-create-field">
+                    <label for="recipe-portions">Antal portioner</label>
+                    <InputNumber id="recipe-portions" class="form-control" min="1" max="1000" @bind-Value="_form.Portions" />
+                </div>
+
+                <section class="recipe-create-section">
+                    <h2>Ingredienser</h2>
+                    @if (_ingredients.Count == 0)
+                    {
+                        <p class="recipe-create-muted">Du har ikke tilføjet nogen ingredienser endnu.</p>
+                    }
+                    else
+                    {
+                        @foreach (IngredientDraft ingredient in _ingredients)
+                        {
+                            <div class="recipe-create-ingredient" @key="ingredient.FoodId">
+                                <div class="recipe-create-ingredient-name">
+                                    <strong>@ingredient.Name</strong>
+                                    @if (!string.IsNullOrWhiteSpace(ingredient.Brand))
+                                    {
+                                        <span> · @ingredient.Brand</span>
+                                    }
+                                    <small>@((ingredient.CaloriesPer100g * ingredient.Grams / 100m).ToString("0.#")) kcal</small>
+                                </div>
+                                <div class="recipe-create-ingredient-controls">
+                                    <label class="visually-hidden" for="@($"grams-{ingredient.FoodId}")">Gram for @ingredient.Name</label>
+                                    <input id="@($"grams-{ingredient.FoodId}")" type="number" class="form-control"
+                                           min="0.001" max="100000" step="0.001" @bind="ingredient.Grams" />
+                                    <span>g</span>
+                                    <button type="button" class="btn btn-outline-danger btn-sm"
+                                            disabled="@_busy" @onclick="() => RemoveDraft(ingredient.FoodId)">
+                                        Fjern
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    }
+                </section>
+
+                <section class="recipe-create-section">
+                    <h2>Tilføj ingrediens</h2>
+                    <p class="recipe-create-muted">Søg efter navn eller mærke med mindst 2 tegn.</p>
+
+                    <div class="recipe-create-search">
+                        <input type="search" class="form-control" placeholder="Søg navn eller mærke (mindst 2 tegn)"
+                               aria-label="Søg efter ingrediens" @bind="_foodSearch" @bind:event="oninput" />
+                        <button type="button" class="btn btn-outline-primary" disabled="@(_busy || _searching)" @onclick="SearchFoodsAsync">Søg</button>
+                    </div>
+
+                    @if (_searching)
+                    {
+                        <p class="recipe-create-muted">Søger ...</p>
+                    }
+                    else if (_searchDone && _foundFoods.Count == 0)
+                    {
+                        <p class="recipe-create-muted">Ingen fødevarer fundet. Prøv et andet søgeord.</p>
+                    }
+
+                    @if (_foundFoods.Count > 0)
+                    {
+                        <div class="recipe-create-results">
+                            @foreach (FoodItem food in _foundFoods)
+                            {
+                                <div class="recipe-create-result" @key="food.Id">
+                                    <div>
+                                        <strong>@food.Name</strong>
+                                        @if (!string.IsNullOrWhiteSpace(food.Brand))
+                                        {
+                                            <span> · @food.Brand</span>
+                                        }
+                                        <small>@food.CaloriesPer100g.ToString("0.#") kcal / 100 g</small>
+                                    </div>
+                                    <button type="button" class="btn btn-outline-primary btn-sm" disabled="@_busy"
+                                            @onclick="() => AddDraft(food)">
+                                        Tilføj
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+
+                @if (_ingredients.Count > 0)
+                {
+                    <section class="recipe-create-section recipe-create-nutrition">
+                        <h2>Næringsindhold (forhåndsvisning)</h2>
+                        <div class="recipe-create-summary">
+                            <div>
+                                <strong>Hele opskriften</strong>
+                                <p>@TotalCalories.ToString("0.#") kcal</p>
+                                <small>Protein @TotalProtein.ToString("0.#") g · Kulhydrat @TotalCarbs.ToString("0.#") g</small>
+                                <small>Fedt @TotalFat.ToString("0.#") g · Fibre @TotalFiber.ToString("0.#") g</small>
+                            </div>
+                            <div>
+                                <strong>Pr. portion</strong>
+                                <p>@((TotalCalories / Math.Max(1, _form.Portions)).ToString("0.#")) kcal</p>
+                                <small>Protein @((TotalProtein / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
+                                <small>Kulhydrat @((TotalCarbs / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
+                                <small>Fedt @((TotalFat / Math.Max(1, _form.Portions)).ToString("0.#")) g · Fibre @((TotalFiber / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
+                            </div>
+                        </div>
+                        <p class="recipe-create-muted">Nye ingrediensers næringsværdier gemmes sammen med opskriften.</p>
+                    </section>
+                }
+
+                <div class="recipe-create-actions">
+                    <button type="submit" class="btn btn-primary" disabled="@_busy">
+                        @(_busy ? "Gemmer ..." : "Gem opskrift")
+                    </button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@_busy" @onclick="Cancel">
+                        Annuller
+                    </button>
+                </div>
+            </fieldset>
+        </EditForm>
+    }
+</main>
+
+@code {
+    [Parameter]
+    public Guid? RecipeId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    private sealed class IngredientDraft
+    {
+        public Guid FoodId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Brand { get; set; }
+        public decimal Grams { get; set; }
+        public decimal CaloriesPer100g { get; set; }
+        public decimal ProteinPer100g { get; set; }
+        public decimal CarbohydratesPer100g { get; set; }
+        public decimal FatPer100g { get; set; }
+        public decimal FiberPer100g { get; set; }
+    }
+
+    private readonly Dictionary<Guid, RecipeIngredientItem> _storedIngredients = [];
+    private bool _initialized;
+    private Guid? _activeRouteId;
+    private int _loadVersion;
+    private bool _disposed;
+    private bool _ready;
+    private RecipeForm _form = new();
+    private readonly List<IngredientDraft> _ingredients = [];
+    private IReadOnlyList<FoodItem> _foundFoods = [];
+    private string _foodSearch = string.Empty;
+    private string? _error;
+    private Guid? _savedRecipeId;
+    private bool _loading;
+    private bool _busy;
+    private bool _searching;
+    private bool _searchDone;
+
+    private bool IsEditing
+    {
+        get
+        {
+            return RecipeId.HasValue;
+        }
+    }
+
+    private string ReturnDestination
+    {
+        get
+        {
+            if (ReturnUrl is not null &&
+                (ReturnUrl.Equals("/meals/add", StringComparison.OrdinalIgnoreCase) ||
+                 ReturnUrl.StartsWith("/meals/add?", StringComparison.OrdinalIgnoreCase)))
+            {
+                return ReturnUrl;
+            }
+
+            if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out DateOnly date) && date != default)
+            {
+                int mealType = MealTypeParameter is >= 1 and <= 4 ? MealTypeParameter.Value : 1;
+                return $"/meals/add?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={mealType}&tab=my-recipes";
+            }
+
+            return "/meals/add?tab=my-recipes";
+        }
+    }
+
+    private decimal TotalCalories => _ingredients.Sum(x => x.CaloriesPer100g * x.Grams / 100m);
+    private decimal TotalProtein => _ingredients.Sum(x => x.ProteinPer100g * x.Grams / 100m);
+    private decimal TotalCarbs => _ingredients.Sum(x => x.CarbohydratesPer100g * x.Grams / 100m);
+    private decimal TotalFat => _ingredients.Sum(x => x.FatPer100g * x.Grams / 100m);
+    private decimal TotalFiber => _ingredients.Sum(x => x.FiberPer100g * x.Grams / 100m);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_initialized && _activeRouteId == RecipeId) return;
+        _initialized = true;
+        _activeRouteId = RecipeId;
+        int version = ++_loadVersion;
+        _ready = false;
+        _loading = RecipeId.HasValue;
+        _error = null;
+        _savedRecipeId = null;
+        _form = new RecipeForm();
+        _ingredients.Clear();
+        _storedIngredients.Clear();
+        _foundFoods = [];
+        _foodSearch = string.Empty;
+        _searchDone = false;
+
+        if (!RecipeId.HasValue)
+        {
+            _ready = true;
+            return;
+        }
+
+        try
+        {
+            RecipeItem recipe = await RecipeApi.GetByIdAsync(RecipeId.Value);
+            if (_disposed || version != _loadVersion) return;
+            if (AccountApi.CurrentUser is null || recipe.CreatedByUserId != AccountApi.CurrentUser.Id)
+            {
+                _error = "Du kan kun redigere opskrifter, du selv har oprettet.";
+                return;
+            }
+
+            _savedRecipeId = recipe.Id;
+            _form = new RecipeForm { Name = recipe.Name, Portions = recipe.Portions };
+            foreach (RecipeIngredientItem ingredient in recipe.Ingredients)
+            {
+                var draft = new IngredientDraft { FoodId = ingredient.FoodId, Grams = ingredient.Grams };
+                ApplySnapshot(draft, ingredient);
+                _ingredients.Add(draft);
+            }
+            RememberSnapshots(recipe);
+            _ready = true;
+        }
+        catch (ApiRequestException exception)
+        {
+            if (!_disposed && version == _loadVersion) HandleApiError(exception);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            if (!_disposed && version == _loadVersion) _error = "Kunne ikke kontakte API'et. Prøv at åbne opskriften igen.";
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion) _error = "Opskriften kunne ikke indlæses.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private static void ApplySnapshot(IngredientDraft draft, RecipeIngredientItem stored)
+    {
+        draft.Name = stored.FoodNameSnapshot;
+        draft.Brand = null;
+        draft.CaloriesPer100g = stored.CaloriesPer100gSnapshot;
+        draft.ProteinPer100g = stored.ProteinPer100gSnapshot;
+        draft.CarbohydratesPer100g = stored.CarbohydratesPer100gSnapshot;
+        draft.FatPer100g = stored.FatPer100gSnapshot;
+        draft.FiberPer100g = stored.FiberPer100gSnapshot;
+    }
+
+    private void RememberSnapshots(RecipeItem stored)
+    {
+        _storedIngredients.Clear();
+        foreach (RecipeIngredientItem ingredient in stored.Ingredients)
+        {
+            _storedIngredients[ingredient.FoodId] = ingredient;
+            IngredientDraft? draft = _ingredients.FirstOrDefault(x => x.FoodId == ingredient.FoodId);
+            if (draft is not null) ApplySnapshot(draft, ingredient);
+        }
+    }
+
+    private async Task SearchFoodsAsync()
+    {
+        if (_busy || _searching || !_ready) return;
+        int version = _loadVersion;
+        string term = _foodSearch.Trim();
+        _error = null;
+        _searchDone = false;
+        _foundFoods = [];
+
+        if (string.IsNullOrWhiteSpace(_foodSearch) || _foodSearch.Trim().Length < 2)
+        {
+            _foundFoods = [];
+            _error = "Skriv mindst 2 tegn for at søge efter ingredienser.";
+            return;
+        }
+
+        _searching = true;
+
+        try
+        {
+            IReadOnlyList<FoodItem> found = await FoodApi.SearchAsync(term);
+            if (!_disposed && version == _loadVersion && term == _foodSearch.Trim())
+            {
+                _foundFoods = found;
+                _searchDone = true;
+            }
+        }
+        catch (ApiRequestException exception)
+        {
+            HandleApiError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte fødevarekataloget.";
+        }
+        catch (Exception)
+        {
+            _error = "Søgningen mislykkedes.";
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
+    private void AddDraft(FoodItem food)
+    {
+        if (_busy || !_ready) return;
+        _error = null;
+
+        if (_ingredients.Any(x => x.FoodId == food.Id))
+        {
+            _error = "Denne ingrediens er allerede tilføjet. Du kan ændre mængden ovenfor.";
+            return;
+        }
+
+        _ingredients.Add(new IngredientDraft
+        {
+            FoodId = food.Id,
+            Name = food.Name,
+            Brand = food.Brand,
+            Grams = 100m,
+            CaloriesPer100g = food.CaloriesPer100g,
+            ProteinPer100g = food.ProteinPer100g,
+            CarbohydratesPer100g = food.CarbohydratesPer100g,
+            FatPer100g = food.FatPer100g,
+            FiberPer100g = food.FiberPer100g
+        });
+
+        if (_storedIngredients.TryGetValue(food.Id, out RecipeIngredientItem? original))
+        {
+            ApplySnapshot(_ingredients[^1], original);
+        }
+
+        _foundFoods = [];
+        _foodSearch = string.Empty;
+        _searchDone = false;
+    }
+
+    private void RemoveDraft(Guid foodId)
+    {
+        if (_busy) return;
+        _ingredients.RemoveAll(x => x.FoodId == foodId);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy || !_ready)
+        {
+            return;
+        }
+
+        if (_ingredients.Count == 0)
+        {
+            _error = "Tilføj mindst én ingrediens til opskriften.";
+            return;
+        }
+
+        if (_ingredients.Any(x => x.Grams <= 0m || x.Grams > 100000m || decimal.Round(x.Grams, 3) != x.Grams))
+        {
+            _error = "Angiv gram mellem 0,001 og 100.000 med højst 3 decimaler.";
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+
+        try
+        {
+            var request = new CompleteRecipeRequest(
+                _form.Name,
+                _form.Portions,
+                _ingredients.Select(ingredient => new CompleteRecipeIngredientRequest(
+                    ingredient.FoodId, ingredient.Grams)).ToList());
+
+            RecipeItem saved = _savedRecipeId.HasValue
+                ? await RecipeApi.UpdateCompleteAsync(_savedRecipeId.Value, request)
+                : await RecipeApi.CreateCompleteAsync(request);
+
+            _savedRecipeId = saved.Id;
+            Navigation.NavigateTo(ReturnDestination);
+        }
+        catch (ApiRequestException exception)
+        {
+            HandleApiError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte API'et. Prøv at gemme igen.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forespørgslen fik timeout. Prøv igen.";
+        }
+        catch (Exception)
+        {
+            _error = "Opskriften kunne ikke gemmes. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void HandleApiError(ApiRequestException exception)
+    {
+        if (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        _error = exception.Message;
+    }
+
+    private void Cancel()
+    {
+        if (!_busy) Navigation.NavigateTo(ReturnDestination);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+}

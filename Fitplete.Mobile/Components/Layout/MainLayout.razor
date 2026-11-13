@@ -1,11 +1,8 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 
-<div class="app-shell">
-    <header class="app-header">
-        <a class="brand" href="/">Fitplete<span>.</span></a>
-        <NavMenu />
-    </header>
-    <main class="account-content">
+<div class="fitplete-app-shell">
+    <FitpleteHeader />
+    <main class="fitplete-app-main">
         @Body
     </main>
 </div>

@@ -1,6 +1,13 @@
 using Fitplete.API.Errors;
 using Fitplete.Application.Account.Interfaces;
 using Fitplete.Application.Account.Services;
+using Fitplete.Application.Nutrition.Interfaces;
+using Fitplete.Application.Nutrition.Services;
+using Fitplete.Application.Nutrition.Meals.Interfaces;
+using Fitplete.Application.Nutrition.Meals.Services;
+using Fitplete.Application.Nutrition.Goals.Interfaces;
+using Fitplete.Application.Nutrition.Goals.Services;
+using Fitplete.Application.Nutrition.MealCatalog;
 using Fitplete.Infrastructure.Persistence;
 using Fitplete.Infrastructure.Repositories;
 using Fitplete.Infrastructure.Security;
@@ -34,6 +41,16 @@ builder.Services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
 
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SessionService>();
+
+builder.Services.AddScoped<IFoodRepository, FoodRepository>();
+builder.Services.AddScoped<FoodService>();
+builder.Services.AddScoped<IRecipeRepository, RecipeRepository>();
+builder.Services.AddScoped<RecipeService>();
+builder.Services.AddScoped<IMealEntryRepository, MealEntryRepository>();
+builder.Services.AddScoped<MealService>();
+builder.Services.AddScoped<INutritionGoalRepository, NutritionGoalRepository>();
+builder.Services.AddScoped<NutritionGoalService>();
+builder.Services.AddScoped<IMealCatalogQuery, MealCatalogQuery>();
 
 string jwtIssuer = builder.Configuration["Jwt:Issuer"]
     ?? throw new InvalidOperationException("JWT issuer is missing.");

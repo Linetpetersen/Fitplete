@@ -1,7 +1,0 @@
-@Fitplete.API_HostAddress = https://localhost:7095
-
-# Account requests are in Account.http.
-GET {{Fitplete.API_HostAddress}}/openapi/v1.json
-Accept: application/json
-
-###

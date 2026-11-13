@@ -1,0 +1,174 @@
+:root {
+    color-scheme: light;
+    --fitplete-primary: #901F46;
+    --fitplete-primary-hover: #741737;
+    --fitplete-primary-active: #60112C;
+    --fitplete-background: #FFF7F9;
+    --fitplete-surface: #FFFFFF;
+    --fitplete-surface-soft: #FFF0F4;
+    --fitplete-pink-accent: #FFB6C1;
+    --fitplete-text: #32252B;
+    --fitplete-muted: #6F5B63;
+    --fitplete-border: #EBD7DE;
+    --fitplete-focus: rgba(144, 31, 70, 0.20);
+    --bs-primary: #901F46;
+    --bs-primary-rgb: 144, 31, 70;
+    --bs-body-bg: #FFF7F9;
+    --bs-body-color: #32252B;
+    --bs-link-color: #901F46;
+    --bs-link-hover-color: #741737;
+    --bs-border-color: #EBD7DE;
+}
+
+html,
+body,
+#app,
+.page,
+.content,
+.fitplete-calendar-layout {
+    background-color: var(--fitplete-background);
+    color: var(--fitplete-text);
+}
+
+body {
+    min-height: 100vh;
+}
+
+a,
+.nav-link {
+    color: var(--fitplete-primary);
+}
+
+a:hover,
+.nav-link:hover {
+    color: var(--fitplete-primary-hover);
+}
+
+.nav-link.active,
+.nav-pills .nav-link.active {
+    background-color: var(--fitplete-primary);
+    color: #FFFFFF;
+}
+
+.btn-primary,
+.btn-success {
+    --bs-btn-color: #FFFFFF;
+    --bs-btn-bg: #901F46;
+    --bs-btn-border-color: #901F46;
+    --bs-btn-hover-color: #FFFFFF;
+    --bs-btn-hover-bg: #741737;
+    --bs-btn-hover-border-color: #741737;
+    --bs-btn-focus-shadow-rgb: 144, 31, 70;
+    --bs-btn-active-color: #FFFFFF;
+    --bs-btn-active-bg: #60112C;
+    --bs-btn-active-border-color: #60112C;
+    --bs-btn-disabled-color: #FFFFFF;
+    --bs-btn-disabled-bg: #A77B8A;
+    --bs-btn-disabled-border-color: #A77B8A;
+    background-color: var(--bs-btn-bg);
+    border-color: var(--bs-btn-border-color);
+    color: var(--bs-btn-color);
+}
+
+.btn-primary:hover,
+.btn-success:hover {
+    background-color: var(--fitplete-primary-hover);
+    border-color: var(--fitplete-primary-hover);
+    color: #FFFFFF;
+}
+
+.btn-primary:active,
+.btn-success:active {
+    background-color: var(--fitplete-primary-active);
+    border-color: var(--fitplete-primary-active);
+}
+
+.btn-primary:disabled,
+.btn-success:disabled {
+    background-color: var(--bs-btn-disabled-bg);
+    border-color: var(--bs-btn-disabled-border-color);
+}
+
+.btn-outline-primary {
+    color: var(--fitplete-primary);
+    border-color: var(--fitplete-primary);
+    background-color: var(--fitplete-surface);
+    --bs-btn-color: #901F46;
+    --bs-btn-border-color: #901F46;
+    --bs-btn-hover-color: #FFFFFF;
+    --bs-btn-hover-bg: #901F46;
+    --bs-btn-hover-border-color: #901F46;
+    --bs-btn-focus-shadow-rgb: 144, 31, 70;
+    --bs-btn-active-color: #FFFFFF;
+    --bs-btn-active-bg: #741737;
+    --bs-btn-active-border-color: #741737;
+}
+
+.btn-outline-primary:hover {
+    color: #FFFFFF;
+    background-color: var(--fitplete-primary);
+    border-color: var(--fitplete-primary);
+}
+
+.form-control,
+.form-select,
+.form-check-input,
+.card,
+.modal-content {
+    border-color: var(--fitplete-border);
+}
+
+.form-control,
+.form-select,
+.card,
+.modal-content {
+    background-color: var(--fitplete-surface);
+    color: var(--fitplete-text);
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-check-input:focus {
+    border-color: var(--fitplete-primary);
+    box-shadow: 0 0 0 0.22rem var(--fitplete-focus);
+}
+
+.form-check-input:checked {
+    background-color: var(--fitplete-primary);
+    border-color: var(--fitplete-primary);
+}
+
+input[type="range"],
+input[type="checkbox"] {
+    accent-color: var(--fitplete-primary);
+}
+
+button:focus-visible,
+a:focus-visible,
+.btn:focus-visible {
+    outline: 3px solid var(--fitplete-primary);
+    outline-offset: 3px;
+}
+
+::selection {
+    background-color: #F3D3DE;
+    color: #4A1028;
+}
+
+html, body, #app, .fitplete-app-shell, .fitplete-app-main, .fitplete-calendar-layout {
+    background-color: var(--fitplete-background);
+}
+
+.fitplete-app-shell {
+    min-height: 100dvh;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--fitplete-background);
+}
+
+.fitplete-app-main {
+    min-width: 0;
+    flex: 1;
+    background: var(--fitplete-background);
+}

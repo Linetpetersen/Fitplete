@@ -1,0 +1,79 @@
+.fitplete-global-header {
+    width: 100%;
+    background: #FFF7F9;
+    padding: max(12px, env(safe-area-inset-top)) 18px 6px;
+    color: #901F46;
+}
+
+.fitplete-topbar {
+    max-width: 720px;
+    min-height: 54px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 48px;
+    gap: 12px;
+    align-items: center;
+}
+
+.fitplete-header-button, .fitplete-header-placeholder {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+}
+
+.fitplete-header-button {
+    color: #901F46;
+    background: #FCE9EF;
+    border: 1px solid #EED5DE;
+    border-radius: 15px;
+    text-decoration: none;
+}
+
+.fitplete-header-button svg {
+    width: 23px;
+    height: 23px;
+}
+
+.fitplete-header-button:focus-visible,
+.fitplete-back-link:focus-visible,
+.fitplete-header-brand:focus-visible {
+    outline: 3px solid #901F46;
+    outline-offset: 3px;
+}
+
+.fitplete-header-brand {
+    display: block;
+    text-align: center;
+    text-decoration: none;
+    color: #901F46;
+    font-size: 24px;
+    line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: -0.8px;
+}
+
+.fitplete-header-brand span {
+    color: #C06783;
+}
+
+.fitplete-back-link {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: fit-content;
+    max-width: 720px;
+    margin: 9px max(0px, calc((100% - 720px) / 2)) 4px;
+    padding: 6px 3px;
+    color: #901F46;
+    background: transparent;
+    border: 0;
+    font-size: 14px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.fitplete-back-link svg {
+    width: 21px;
+    height: 21px;
+}

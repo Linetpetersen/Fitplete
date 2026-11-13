@@ -1,0 +1,606 @@
+@page "/meals/add"
+@implements IDisposable
+@attribute [Authorize]
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject MealCatalogApiService Catalog
+@inject MealApiService Meals
+@inject NavigationManager Navigation
+
+<PageTitle>Tilføj mad – Fitplete</PageTitle>
+
+<main class="meal-finder">
+    <header class="finder-top">
+        <span class="finder-top-spacer" aria-hidden="true"></span>
+        <div>
+            <label for="meal-select">Tilføj til</label>
+            <select id="meal-select" class="meal-select" disabled="@_saving" @bind="_mealType">
+                @foreach (MobileMealType type in Enum.GetValues<MobileMealType>())
+                {
+                    <option value="@type">@MealLabel(type)</option>
+                }
+            </select>
+        </div>
+        <button type="button" class="finder-done" @onclick="GoBack">Færdig</button>
+    </header>
+
+    <div class="finder-date">@_date.ToString("dddd d. MMMM yyyy", Danish)</div>
+
+    <div class="finder-search">
+        <span aria-hidden="true">⌕</span>
+        <input type="search"
+               disabled="@_saving"
+               placeholder="Søg i hele fødevarekataloget"
+               aria-label="Søg efter fødevare eller opskrift"
+               @bind="_search"
+               @bind:event="oninput"
+               @bind:after="OnSearchChangedAsync" />
+    </div>
+
+    @if (string.IsNullOrWhiteSpace(_search))
+    {
+        <nav class="finder-tabs" aria-label="Vælg liste">
+            <button type="button" class="@(_tab == FinderTab.Recent ? "active" : string.Empty)"
+                    aria-current="@(_tab == FinderTab.Recent ? "page" : null)"
+                    @onclick="() => ChangeTabAsync(FinderTab.Recent)">
+                Senest tilføjet
+            </button>
+            <button type="button" class="@(_tab == FinderTab.MyFood ? "active" : string.Empty)"
+                    aria-current="@(_tab == FinderTab.MyFood ? "page" : null)"
+                    @onclick="() => ChangeTabAsync(FinderTab.MyFood)">
+                Mine fødevarer
+            </button>
+            <button type="button" class="@(_tab == FinderTab.MyRecipes ? "active" : string.Empty)"
+                    aria-current="@(_tab == FinderTab.MyRecipes ? "page" : null)"
+                    @onclick="() => ChangeTabAsync(FinderTab.MyRecipes)">
+                Mine opskrifter
+            </button>
+        </nav>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="alert alert-danger" role="alert">@_error</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_success))
+    {
+        <p class="alert alert-success" role="status">@_success</p>
+    }
+
+    @if (_loading)
+    {
+        <p class="finder-loading">Indlæser dine lister ...</p>
+    }
+    else if (!string.IsNullOrWhiteSpace(_search))
+    {
+        <section class="finder-section">
+            <h2>Søgeresultater</h2>
+            @if (_search.Trim().Length < 2)
+            {
+                <p class="no-results">Skriv mindst 2 tegn for at søge i det fælles katalog.</p>
+            }
+            else if (_searching)
+            {
+                <p class="finder-loading">Søger i kataloget ...</p>
+            }
+            else if (_searchRows.Count == 0)
+            {
+                <p class="no-results">Ingen fødevarer eller opskrifter matcher din søgning.</p>
+            }
+            else
+            {
+                @foreach (MealCatalogItem row in _searchRows)
+                {
+                    <div class="catalog-row" @key="(row.ItemType, row.Id)">
+                        <div>
+                            <strong>@row.Name</strong>
+                            <p>@RowDetail(row)</p>
+                        </div>
+                        <button type="button" class="plus-button" aria-label="Tilføj @row.Name" @onclick="() => SelectRow(row)">+</button>
+                    </div>
+                }
+                <p class="finder-caption">Viser højst 20 søgeresultater. Præcisér søgningen for at finde flere.</p>
+            }
+        </section>
+    }
+    else
+    {
+        <section class="finder-section">
+            <div class="finder-section-head">
+                <h2>@TabTitle()</h2>
+                @if (_tab == FinderTab.MyFood)
+                {
+                    <a href="@FoodEditorUrl">Opret fødevare</a>
+                }
+                else if (_tab == FinderTab.MyRecipes)
+                {
+                    <a href="@RecipeEditorUrl">Opret opskrift</a>
+                }
+            </div>
+
+            @if (_tab == FinderTab.MyRecipes && _loadingRecipes)
+            {
+                <p class="finder-loading">Henter dine opskrifter ...</p>
+            }
+            else if (VisibleRows.Count == 0)
+            {
+                <p class="no-results">@EmptyListMessage()</p>
+            }
+            else
+            {
+                @foreach (MealCatalogItem row in VisibleRows)
+                {
+                    <div class="catalog-row" @key="(row.ItemType, row.Id)">
+                        <div>
+                            <strong>@row.Name</strong>
+                            <p>@RowDetail(row)</p>
+                        </div>
+                        <div class="catalog-row-actions">
+                            @if (_tab == FinderTab.MyFood && row.ItemType == MobileMealItemType.Food)
+                            {
+                                <a class="catalog-edit-link" href="@EditFoodUrl(row)">Rediger</a>
+                            }
+                            else if (_tab == FinderTab.MyRecipes && row.ItemType == MobileMealItemType.Recipe)
+                            {
+                                <a class="catalog-edit-link" href="@EditRecipeUrl(row)">Rediger</a>
+                            }
+                            <button type="button" class="plus-button" aria-label="Tilføj @row.Name" @onclick="() => SelectRow(row)">+</button>
+                        </div>
+                    </div>
+                }
+            }
+
+            @if (_tab == FinderTab.MyFood && _hasMoreFoods)
+            {
+                <button type="button" class="load-more" disabled="@_loadingMore" @onclick="LoadMoreFoodsAsync">
+                    @(_loadingMore ? "Indlæser ..." : "Vis flere fødevarer")
+                </button>
+            }
+            else if (_tab == FinderTab.MyRecipes && _hasMoreRecipes)
+            {
+                <button type="button" class="load-more" disabled="@_loadingMore" @onclick="LoadMoreRecipesAsync">
+                    @(_loadingMore ? "Indlæser ..." : "Vis flere opskrifter")
+                </button>
+            }
+        </section>
+    }
+
+    @if (_selected is not null)
+    {
+        <section class="selection-panel" aria-label="Mængde og registrering">
+            <div class="selection-head">
+                <div>
+                    <span>Valgt</span>
+                    <h3>@_selected.DisplayName</h3>
+                </div>
+                <button type="button" aria-label="Fjern valg" @onclick="ClearSelection">×</button>
+            </div>
+            <div class="selection-fields">
+                <div>
+                    <label for="selected-amount">@(_selected.ItemType == MobileMealItemType.Food ? "Gram" : "Portioner")</label>
+                    <input id="selected-amount" type="number" min="0.001" step="0.001" class="form-control" disabled="@_saving" @bind="_amount" />
+                </div>
+                <div class="preview-energy">
+                    <span>Beregnet energi</span>
+                    <strong>@Format(PreviewCalories) kcal</strong>
+                </div>
+            </div>
+            <button type="button" class="save-add" disabled="@_saving" @onclick="AddAsync">
+                @(_saving ? "Tilføjer ..." : $"Tilføj til {MealLabel(_mealType)}")
+            </button>
+        </section>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "tab")]
+    public string? TabParameter { get; set; }
+
+    private enum FinderTab
+    {
+        Recent,
+        MyFood,
+        MyRecipes
+    }
+
+    private const int PageSize = 20;
+    private string FoodReturnUrl => $"/meals/add?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&tab=my-foods";
+    private string FoodEditorContext => $"date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(FoodReturnUrl)}";
+    private string FoodEditorUrl => $"/foods/create?{FoodEditorContext}";
+    private string EditFoodUrl(MealCatalogItem row) => $"/foods/edit/{row.Id}?{FoodEditorContext}";
+    private string RecipeReturnUrl => $"/meals/add?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&tab=my-recipes";
+    private string RecipeEditorContext => $"date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(RecipeReturnUrl)}";
+    private string RecipeEditorUrl => $"/recipes/create?{RecipeEditorContext}";
+    private string EditRecipeUrl(MealCatalogItem row) => $"/recipes/edit/{row.Id}?{RecipeEditorContext}";
+    private static readonly CultureInfo Danish = new("da-DK");
+    private readonly List<MealCatalogItem> _myFoods = [];
+    private readonly List<MealCatalogItem> _myRecipes = [];
+
+    private IReadOnlyList<MealCatalogItem> _recent = [];
+    private IReadOnlyList<MealCatalogItem> _searchRows = [];
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private MobileMealType _mealType = MobileMealType.Breakfast;
+    private FinderTab _tab = FinderTab.Recent;
+    private MealCatalogItem? _selected;
+    private string _search = string.Empty;
+    private string? _error;
+    private string? _success;
+    private decimal _amount = 100m;
+    private bool _loading = true;
+    private bool _loadingRecipes;
+    private bool _recipesLoaded;
+    private bool _loadingMore;
+    private bool _hasMoreFoods;
+    private bool _hasMoreRecipes;
+    private bool _searching;
+    private bool _saving;
+    private int _searchVersion;
+    private bool _disposed;
+
+    private IReadOnlyList<MealCatalogItem> VisibleRows
+    {
+        get
+        {
+            return _tab switch
+            {
+                FinderTab.MyFood => _myFoods,
+                FinderTab.MyRecipes => _myRecipes,
+                _ => _recent
+            };
+        }
+    }
+
+    private decimal PreviewCalories
+    {
+        get
+        {
+            if (_selected is null || _amount <= 0m)
+            {
+                return 0m;
+            }
+
+            decimal factor = _selected.ItemType == MobileMealItemType.Food
+                ? _amount / 100m
+                : _amount;
+
+            return _selected.CaloriesPerUnit * factor;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date))
+        {
+            _date = date;
+        }
+
+        if (MealTypeParameter.HasValue &&
+            Enum.IsDefined(typeof(MobileMealType), MealTypeParameter.Value))
+        {
+            _mealType = (MobileMealType)MealTypeParameter.Value;
+        }
+
+        if (string.Equals(TabParameter, "my-foods", StringComparison.OrdinalIgnoreCase))
+        {
+            _tab = FinderTab.MyFood;
+        }
+
+        if (string.Equals(TabParameter, "my-recipes", StringComparison.OrdinalIgnoreCase))
+        {
+            _tab = FinderTab.MyRecipes;
+        }
+
+
+        try
+        {
+            Task<IReadOnlyList<MealCatalogItem>> recentTask = Catalog.GetRecentAsync(PageSize);
+            Task<IReadOnlyList<MealCatalogItem>> myFoodsTask = Catalog.GetMyFoodsAsync(0, PageSize);
+            await Task.WhenAll(recentTask, myFoodsTask);
+
+            _recent = await recentTask;
+            IReadOnlyList<MealCatalogItem> own = await myFoodsTask;
+            _myFoods.AddRange(own);
+            _hasMoreFoods = own.Count == PageSize;
+        }
+        catch (Exception exception)
+        {
+            HandleError(exception, "Dine lister kunne ikke indlæses.");
+        }
+        finally
+        {
+            _loading = false;
+        }
+
+        if (_tab == FinderTab.MyRecipes)
+        {
+            await ChangeTabAsync(FinderTab.MyRecipes);
+        }
+    }
+
+    private async Task ChangeTabAsync(FinderTab tab)
+    {
+        if (_saving) return;
+        _tab = tab;
+        _selected = null;
+        _error = null;
+
+        if (tab == FinderTab.MyRecipes && !_recipesLoaded && !_loadingRecipes)
+        {
+            _loadingRecipes = true;
+
+            try
+            {
+                IReadOnlyList<MealCatalogItem> recipes = await Catalog.GetMyRecipesAsync(0, PageSize);
+                _myRecipes.AddRange(recipes);
+                _hasMoreRecipes = recipes.Count == PageSize;
+                _recipesLoaded = true;
+            }
+            catch (Exception exception)
+            {
+                HandleError(exception, "Dine opskrifter kunne ikke indlæses.");
+            }
+            finally
+            {
+                _loadingRecipes = false;
+            }
+        }
+    }
+
+    private async Task LoadMoreFoodsAsync()
+    {
+        if (_loadingMore)
+        {
+            return;
+        }
+
+        _loadingMore = true;
+
+        try
+        {
+            IReadOnlyList<MealCatalogItem> page = await Catalog.GetMyFoodsAsync(_myFoods.Count, PageSize);
+            _myFoods.AddRange(page);
+            _hasMoreFoods = page.Count == PageSize;
+        }
+        catch (Exception exception)
+        {
+            HandleError(exception, "Flere fødevarer kunne ikke indlæses.");
+        }
+        finally
+        {
+            _loadingMore = false;
+        }
+    }
+
+    private async Task LoadMoreRecipesAsync()
+    {
+        if (_loadingMore)
+        {
+            return;
+        }
+
+        _loadingMore = true;
+
+        try
+        {
+            IReadOnlyList<MealCatalogItem> page = await Catalog.GetMyRecipesAsync(_myRecipes.Count, PageSize);
+            _myRecipes.AddRange(page);
+            _hasMoreRecipes = page.Count == PageSize;
+        }
+        catch (Exception exception)
+        {
+            HandleError(exception, "Flere opskrifter kunne ikke indlæses.");
+        }
+        finally
+        {
+            _loadingMore = false;
+        }
+    }
+
+    private async Task OnSearchChangedAsync()
+    {
+        int version = ++_searchVersion;
+        _searchRows = [];
+        _selected = null;
+        _error = null;
+
+        string term = _search.Trim();
+
+        if (term.Length < 2)
+        {
+            _searching = false;
+            return;
+        }
+
+        _searching = true;
+
+        try
+        {
+            await Task.Delay(350);
+
+            if (_disposed || version != _searchVersion)
+            {
+                return;
+            }
+
+            IReadOnlyList<MealCatalogItem> found = await Catalog.SearchAsync(term, PageSize);
+
+            if (!_disposed && version == _searchVersion)
+            {
+                _searchRows = found;
+            }
+        }
+        catch (Exception exception)
+        {
+            if (version == _searchVersion)
+            {
+                HandleError(exception, "Søgningen mislykkedes.");
+            }
+        }
+        finally
+        {
+            if (version == _searchVersion)
+            {
+                _searching = false;
+            }
+        }
+    }
+
+    private void SelectRow(MealCatalogItem row)
+    {
+        if (_saving) return;
+        _selected = row;
+        _amount = row.ItemType == MobileMealItemType.Food ? 100m : 1m;
+        _error = null;
+        _success = null;
+    }
+
+    private void ClearSelection()
+    {
+        if (_saving) return;
+        _selected = null;
+    }
+
+    private async Task AddAsync()
+    {
+        if (_saving || _selected is null)
+        {
+            return;
+        }
+
+        decimal maximum = _selected.ItemType == MobileMealItemType.Food ? 100000m : 1000m;
+
+        if (_amount <= 0m || _amount > maximum || decimal.Round(_amount, 3) != _amount)
+        {
+            _error = "Angiv en gyldig mængde.";
+            return;
+        }
+
+        _saving = true;
+        MealCatalogItem selected = _selected;
+        _error = null;
+        _success = null;
+
+        try
+        {
+            await Meals.CreateAsync(new CreateMobileMealRequest(
+                _date,
+                _mealType,
+                selected.ItemType,
+                selected.Id,
+                _amount,
+                false));
+
+            _success = $"{selected.DisplayName} blev tilføjet til {MealLabel(_mealType).ToLower(Danish)}.";
+            _selected = null;
+
+            try
+            {
+                _recent = await Catalog.GetRecentAsync(PageSize);
+            }
+            catch (Exception)
+            {
+                _success += " Forslagene bliver opdateret, næste gang du åbner madfinderen.";
+            }
+        }
+        catch (Exception exception)
+        {
+            HandleError(exception, "Kunne ikke gemme registreringen.");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void HandleError(Exception exception, string fallback)
+    {
+        if (exception is ApiRequestException apiError)
+        {
+            if (apiError.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = apiError.Message;
+        }
+        else if (exception is HttpRequestException)
+        {
+            _error = "Kan ikke oprette forbindelse til serveren.";
+        }
+        else
+        {
+            _error = fallback;
+        }
+    }
+
+    private string TabTitle()
+    {
+        return _tab switch
+        {
+            FinderTab.MyFood => "Mine fødevarer",
+            FinderTab.MyRecipes => "Mine opskrifter",
+            _ => "Senest tilføjet til madplanen"
+        };
+    }
+
+    private string EmptyListMessage()
+    {
+        return _tab switch
+        {
+            FinderTab.MyFood => "Du har endnu ikke oprettet fødevarer.",
+            FinderTab.MyRecipes => "Du har endnu ikke oprettet opskrifter med ingredienser.",
+            _ => "Du har endnu ikke tilføjet mad til din madplan."
+        };
+    }
+
+    private static string RowDetail(MealCatalogItem row)
+    {
+        string unit = row.ItemType == MobileMealItemType.Food ? "pr. 100 g" : "pr. portion";
+        string kind = row.ItemType == MobileMealItemType.Food ? "Fødevare" : "Opskrift";
+
+        string brand = string.IsNullOrWhiteSpace(row.Brand) ? string.Empty : $"{row.Brand} · ";
+        return $"{brand}{Format(row.CaloriesPerUnit)} kcal {unit} · {kind}";
+    }
+
+    private static string Format(decimal value)
+    {
+        return value.ToString("0.#", Danish);
+    }
+
+    private static string MealLabel(MobileMealType meal)
+    {
+        return meal switch
+        {
+            MobileMealType.Breakfast => "Morgenmad",
+            MobileMealType.Lunch => "Frokost",
+            MobileMealType.Dinner => "Aftensmad",
+            MobileMealType.Snack => "Snack",
+            _ => "Måltid"
+        };
+    }
+
+    private void GoBack()
+    {
+        if (_saving) return;
+        string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Navigation.NavigateTo($"/meals?date={date}");
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_searchVersion;
+    }
+}

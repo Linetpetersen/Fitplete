@@ -38,6 +38,19 @@
   <ItemGroup>
     <!-- Test the portable mobile service against fake HTTP and secure storage. -->
     <Compile Include="..\Fitplete.Mobile\Models\AccountModels.cs" Link="Mobile\AccountModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\FoodModels.cs" Link="Mobile\FoodModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\FoodApiService.cs" Link="Mobile\FoodApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\RecipeModels.cs" Link="Mobile\RecipeModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\RecipeApiService.cs" Link="Mobile\RecipeApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\MealModels.cs" Link="Mobile\MealModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\CalendarEntry.cs" Link="Mobile\CalendarEntry.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\MealApiService.cs" Link="Mobile\MealApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\MealCatalogItem.cs" Link="Mobile\MealCatalogItem.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\NutritionGoalModels.cs" Link="Mobile\NutritionGoalModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\MealCatalogApiService.cs" Link="Mobile\MealCatalogApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\NutritionGoalApiService.cs" Link="Mobile\NutritionGoalApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\ICalendarDataService.cs" Link="Mobile\ICalendarDataService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\NutritionCalendarDataService.cs" Link="Mobile\NutritionCalendarDataService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\AccountApiService.cs" Link="Mobile\AccountApiService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\MobileAuthenticationStateProvider.cs" Link="Mobile\MobileAuthenticationStateProvider.cs" />
   </ItemGroup>

@@ -1,0 +1,456 @@
+@page "/meals"
+@attribute [Authorize]
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject MealApiService MealApi
+@inject NutritionGoalApiService Goals
+@inject NavigationManager Navigation
+
+<PageTitle>Madplan – Fitplete</PageTitle>
+
+<main class="nutrition-dashboard">
+    <header class="dashboard-head">
+        <span class="head-round-spacer" aria-hidden="true"></span>
+        <div class="dashboard-date">
+            <button type="button" class="head-chevron" @onclick="() => ChangeDateAsync(-1)" aria-label="Forrige dag">‹</button>
+            <div>
+                <h1>@DayTitle</h1>
+                <span>@LongDate</span>
+            </div>
+            <button type="button" class="head-chevron" @onclick="() => ChangeDateAsync(1)" aria-label="Næste dag">›</button>
+        </div>
+        <button type="button" class="head-round" aria-label="Mine ernæringsmål" title="Ernæringsmål" @onclick="OpenGoals">⚙</button>
+    </header>
+
+    <nav class="day-strip" aria-label="Vælg dag">
+        @foreach (DateOnly date in VisibleWeek)
+        {
+            <button type="button" class="@(date == _date ? "strip-day selected" : "strip-day")"
+                    aria-label="@DateLabel(date)" aria-pressed="@(date == _date ? "true" : "false")"
+                    @onclick="() => SelectDateAsync(date)">
+                <span>@date.ToString("ddd", Danish).TrimEnd('.')</span>
+                <strong>@date.Day</strong>
+            </button>
+        }
+    </nav>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="alert alert-danger" role="alert">@_error</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_success))
+    {
+        <p class="alert alert-success" role="status">@_success</p>
+    }
+
+    @if (_busy)
+    {
+        <p class="dashboard-loading">Henter dagens registreringer ...</p>
+    }
+
+    <section class="summary-card calorie-summary" aria-label="Dagens kalorier">
+        <div class="summary-label-row">
+            <h2>Kalorier</h2>
+            <button type="button" class="small-link" @onclick="OpenGoals">Rediger mål</button>
+        </div>
+        <div class="calorie-values">
+            <div>
+                <strong>@Format(_day.TotalNutrition.Calories) kcal</strong>
+                @if (_goals.Calories > 0)
+                {
+                    <span> / @Format(_goals.Calories) kcal</span>
+                }
+            </div>
+            @if (_goals.Calories > 0)
+            {
+                <div class="remaining">@Format(_goals.Calories - _day.TotalNutrition.Calories) tilbage</div>
+            }
+        </div>
+        @if (_goals.Calories > 0)
+        {
+            <div class="progress-track" role="progressbar" aria-label="Kaloriemål" aria-valuenow="@_day.TotalNutrition.Calories" aria-valuemin="0" aria-valuemax="@_goals.Calories">
+                <div class="progress-fill calories" style="@ProgressStyle(_day.TotalNutrition.Calories, _goals.Calories)"></div>
+            </div>
+        }
+        else
+        {
+            <p class="subtle">Du har ikke indstillet et kaloriemål endnu.</p>
+        }
+    </section>
+
+    <section class="summary-card" aria-label="Dagens makronæringsstoffer">
+        <div class="macro-grid">
+            @foreach (MacroSummary macro in MacroSummaries)
+            {
+                <div class="macro-item">
+                    <span>@macro.Title</span>
+                    <strong>@Format(macro.Value) g @if (macro.Goal > 0) { <small>/ @Format(macro.Goal)</small> }</strong>
+                    @if (macro.Goal > 0)
+                    {
+                        <div class="progress-track"><div class="progress-fill @macro.Css" style="@ProgressStyle(macro.Value, macro.Goal)"></div></div>
+                    }
+                    else
+                    {
+                        <span class="unconfigured">Intet mål</span>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+    <div class="meals-heading">
+        <h2>Måltider</h2>
+        <button type="button" class="small-link" @onclick="ToggleDiary">
+            @(_showDiary ? "Skjul dagbog" : "Se dagbog")
+        </button>
+    </div>
+
+    @foreach (MobileMealType type in Enum.GetValues<MobileMealType>())
+    {
+        IReadOnlyList<MealEntryItem> items = _day.Entries.Where(item => item.MealType == type).ToList();
+        <section class="meal-group" @key="type">
+            <div class="meal-group-head">
+                <div>
+                    <h3>@MealLabel(type)</h3>
+                    <p class="meal-meta">@Format(MealCalories(type)) kcal</p>
+                </div>
+                <button type="button" class="add-button" @onclick="() => OpenAdd(type)">+ Tilføj</button>
+            </div>
+
+            @if (items.Count == 0)
+            {
+                <p class="meal-muted">Ingen fødevarer eller opskrifter registreret.</p>
+            }
+            else if (!_showDiary)
+            {
+                <p class="meal-preview">@string.Join(", ", items.Take(2).Select(item => item.NameSnapshot))@(items.Count > 2 ? $" og {items.Count - 2} mere" : string.Empty)</p>
+                <button class="details-link" type="button" @onclick="ToggleDiary">Vis @items.Count registreringer</button>
+            }
+            else
+            {
+                <div class="meal-list">
+                    @foreach (MealEntryItem item in items)
+                    {
+                        <div class="meal-list-item" @key="item.Id" data-meal-id="@item.Id">
+                            <div class="meal-item-top">
+                                <div>
+                                    <strong>@item.NameSnapshot</strong>
+                                    <p>@Format(item.Amount) @(item.ItemType == MobileMealItemType.Food ? "g" : "portioner")</p>
+                                </div>
+                                <span>@Format(item.Nutrition.Calories) kcal</span>
+                            </div>
+                            @if (_editingId == item.Id)
+                            {
+                                <div class="edit-inline">
+                                    <label for="edit-amount">Mængde (@(item.ItemType == MobileMealItemType.Food ? "g" : "portioner"))</label>
+                                    <input id="edit-amount" type="number" step="0.001" min="0.001" class="form-control" @bind="_editAmount" />
+                                    <label for="edit-date">Dato</label>
+                                    <input id="edit-date" type="date" class="form-control" @bind="_editDate" />
+                                    <label for="edit-meal-type">Måltid</label>
+                                    <select id="edit-meal-type" class="form-control" @bind="_editMealType">
+                                        @foreach (MobileMealType mealType in Enum.GetValues<MobileMealType>())
+                                        {
+                                            <option value="@mealType">@MealLabel(mealType)</option>
+                                        }
+                                    </select>
+                                    <div class="mini-actions">
+                                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => SaveEditAsync(item)">Gem</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelEdit">Annuller</button>
+                                    </div>
+                                </div>
+                            }
+                            <div class="mini-actions">
+                                <button type="button" class="mini-button" disabled="@_busy" @onclick="() => StartEdit(item)">Rediger</button>
+                                <button type="button" class="mini-button danger" disabled="@_busy" @onclick="() => AskDelete(item)">Slet</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+
+    @if (_pendingDelete is not null)
+    {
+        <section class="delete-confirm" role="alertdialog" aria-label="Slet registrering">
+            <p>Vil du slette <strong>@_pendingDelete.NameSnapshot</strong>?</p>
+            <div class="mini-actions">
+                <button type="button" class="btn btn-danger btn-sm" disabled="@_busy" @onclick="ConfirmDeleteAsync">Ja, slet</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelDelete">Annuller</button>
+            </div>
+        </section>
+    }
+
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    private static readonly CultureInfo Danish = new("da-DK");
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private MealDayItem _day = new();
+    private NutritionGoalItem _goals = new();
+    private bool _busy;
+    private bool _loaded;
+    private bool _showDiary;
+    private Guid? _editingId;
+    private decimal _editAmount;
+    private DateOnly _editDate;
+    private MobileMealType _editMealType;
+    private MealEntryItem? _pendingDelete;
+    private string? _error;
+    private string? _success;
+
+    private sealed record MacroSummary(string Title, decimal Value, decimal Goal, string Css);
+
+    private string DayTitle
+    {
+        get
+        {
+            return _date == DateOnly.FromDateTime(DateTime.Today) ? "I dag" : _date.ToString("dddd", Danish);
+        }
+    }
+
+    private string LongDate
+    {
+        get
+        {
+            return _date.ToString("d. MMMM yyyy", Danish);
+        }
+    }
+
+    private IReadOnlyList<DateOnly> VisibleWeek
+    {
+        get
+        {
+            int offset = ((int)_date.DayOfWeek + 6) % 7;
+            DateOnly monday = _date.AddDays(-offset);
+            return Enumerable.Range(0, 7).Select(index => monday.AddDays(index)).ToList();
+        }
+    }
+
+    private IReadOnlyList<MacroSummary> MacroSummaries
+    {
+        get
+        {
+            return
+            [
+                new("Kulhydrat", _day.TotalNutrition.Carbohydrates, _goals.Carbohydrates, "carbs"),
+                new("Fedt", _day.TotalNutrition.Fat, _goals.Fat, "fat"),
+                new("Protein", _day.TotalNutrition.Protein, _goals.Protein, "protein"),
+                new("Kostfibre", _day.TotalNutrition.Fiber, _goals.Fiber, "fiber")
+            ];
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        DateOnly date = DateOnly.FromDateTime(DateTime.Today);
+
+        if (DateOnly.TryParseExact(
+            DateParameter,
+            "yyyy-MM-dd",
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out DateOnly parsed))
+        {
+            date = parsed;
+        }
+
+        if (_loaded && date == _date)
+        {
+            return;
+        }
+
+        _date = date;
+        _loaded = true;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await RunAsync(async () =>
+        {
+            _day = await MealApi.GetDayAsync(_date);
+            _goals = await Goals.GetAsync();
+        });
+    }
+
+    private async Task ChangeDateAsync(int delta)
+    {
+        await SelectDateAsync(_date.AddDays(delta));
+    }
+
+    private async Task SelectDateAsync(DateOnly date)
+    {
+        if (_busy) return;
+        _editingId = null;
+        _pendingDelete = null;
+        Navigation.NavigateTo($"/meals?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        await Task.CompletedTask;
+    }
+
+    private static string Format(decimal value)
+    {
+        return value.ToString("0.#", Danish);
+    }
+
+    private static string ProgressStyle(decimal value, decimal goal)
+    {
+        if (goal <= 0m)
+        {
+            return "width: 0%;";
+        }
+
+        decimal percentage = Math.Clamp(value / goal * 100m, 0m, 100m);
+        return $"width: {percentage.ToString("0.##", CultureInfo.InvariantCulture)}%;";
+    }
+
+    private decimal MealCalories(MobileMealType type)
+    {
+        return _day.Entries
+            .Where(item => item.MealType == type)
+            .Sum(item => item.Nutrition.Calories);
+    }
+
+    private static string MealLabel(MobileMealType type)
+    {
+        return type switch
+        {
+            MobileMealType.Breakfast => "Morgenmad",
+            MobileMealType.Lunch => "Frokost",
+            MobileMealType.Dinner => "Aftensmad",
+            MobileMealType.Snack => "Snacks",
+            _ => "Måltid"
+        };
+    }
+
+    private void OpenGoals()
+    {
+        string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Navigation.NavigateTo($"/nutrition/goals?date={date}");
+    }
+
+    private static string DateLabel(DateOnly date)
+    {
+        return date.ToString("dddd d. MMMM", Danish);
+    }
+
+    private void OpenAdd(MobileMealType type)
+    {
+        if (_busy) return;
+        string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Navigation.NavigateTo($"/meals/add?date={date}&mealType={(int)type}");
+    }
+
+    private void ToggleDiary()
+    {
+        _showDiary = !_showDiary;
+    }
+
+    private void StartEdit(MealEntryItem item)
+    {
+        _editingId = item.Id;
+        _editAmount = item.Amount;
+        _editDate = item.Date;
+        _editMealType = item.MealType;
+    }
+
+    private void CancelEdit()
+    {
+        _editingId = null;
+    }
+
+    private async Task SaveEditAsync(MealEntryItem item)
+    {
+        if (_editAmount <= 0m)
+        {
+            _error = "Mængden skal være større end nul.";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            await MealApi.UpdateAsync(item.Id,
+                new UpdateMobileMealRequest(_editDate, _editMealType, _editAmount, item.IsConsumed));
+            _editingId = null;
+            _day = await MealApi.GetDayAsync(_date);
+            _success = "Mængden er opdateret.";
+        });
+    }
+
+    private void AskDelete(MealEntryItem item)
+    {
+        _pendingDelete = item;
+    }
+
+    private void CancelDelete()
+    {
+        _pendingDelete = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_pendingDelete is null)
+        {
+            return;
+        }
+
+        Guid id = _pendingDelete.Id;
+        await RunAsync(async () =>
+        {
+            await MealApi.DeleteAsync(id);
+            _pendingDelete = null;
+            _day = await MealApi.GetDayAsync(_date);
+            _success = "Registreringen er slettet.";
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _success = null;
+
+        try
+        {
+            await action();
+        }
+        catch (ApiRequestException exception)
+        {
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Der er ingen forbindelse til serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "API-forbindelsen fik timeout.";
+        }
+        catch (Exception)
+        {
+            _error = "Der opstod en fejl ved indlæsning af madplanen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

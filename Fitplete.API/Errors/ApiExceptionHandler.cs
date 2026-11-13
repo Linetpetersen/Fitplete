@@ -1,3 +1,4 @@
+using Fitplete.Application.Nutrition.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -28,6 +29,9 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             UnauthorizedAccessException =>
                 StatusCodes.Status401Unauthorized,
 
+            FoodAccessDeniedException => StatusCodes.Status403Forbidden,
+            RecipeAccessDeniedException => StatusCodes.Status403Forbidden,
+
             KeyNotFoundException =>
                 StatusCodes.Status404NotFound,
 
@@ -42,6 +46,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         {
             400 => "Bad Request",
             401 => "Unauthorized",
+            403 => "Forbidden",
             404 => "Not Found",
             409 => "Conflict",
             _ => "Internal Server Error"
@@ -51,6 +56,9 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         {
             400 => exception.Message,
             401 => "Invalid credentials or session.",
+            403 when exception is RecipeAccessDeniedException =>
+                "You can only change or delete recipes you created.",
+            403 => "You can only change or delete foods you created.",
             404 => "The requested resource was not found.",
             409 => "Email is already registered.",
             _ => "An unexpected error occurred."

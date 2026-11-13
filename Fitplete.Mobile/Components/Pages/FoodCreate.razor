@@ -1,0 +1,331 @@
+@page "/foods/create"
+@page "/foods/edit/{FoodId:guid}"
+@attribute [Authorize]
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject FoodApiService FoodApi
+@inject AccountApiService AccountApi
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsEdit ? "Rediger fødevare" : "Opret fødevare") – Fitplete</PageTitle>
+
+<main class="food-create-page">
+    <h1>@(IsEdit ? "Rediger fødevare" : "Opret fødevare")</h1>
+    <p class="food-create-subtitle">Angiv næringsindhold pr. 100 gram.</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="alert alert-danger" role="alert">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Indlæser fødevaren ...</p>
+    }
+    else if (_ready)
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="food-create-edit">
+            <fieldset disabled="@_saving">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="food-create-field">
+                <label for="food-name">Fødevarens navn *</label>
+                <InputText id="food-name" class="form-control" aria-required="true" @bind-Value="_form.Name" />
+            </div>
+
+            <div class="food-create-field">
+                <label for="food-brand">Mærke / brand (valgfrit)</label>
+                <InputText id="food-brand" class="form-control" placeholder="Fx Oreo, Lidl eller Arla" @bind-Value="_form.Brand" />
+            </div>
+
+            <div class="food-create-fields">
+                <div class="food-create-field">
+                    <label for="food-calories">Kalorier (kcal)</label>
+                    <InputNumber id="food-calories" class="form-control" min="0" max="999999.999" step="0.001" @bind-Value="_form.CaloriesPer100g" />
+                </div>
+                <div class="food-create-field">
+                    <label for="food-protein">Protein (g)</label>
+                    <InputNumber id="food-protein" class="form-control" min="0" max="999999.999" step="0.001" @bind-Value="_form.ProteinPer100g" />
+                </div>
+                <div class="food-create-field">
+                    <label for="food-carbohydrates">Kulhydrat (g)</label>
+                    <InputNumber id="food-carbohydrates" class="form-control" min="0" max="999999.999" step="0.001" @bind-Value="_form.CarbohydratesPer100g" />
+                </div>
+                <div class="food-create-field">
+                    <label for="food-fat">Fedt (g)</label>
+                    <InputNumber id="food-fat" class="form-control" min="0" max="999999.999" step="0.001" @bind-Value="_form.FatPer100g" />
+                </div>
+                <div class="food-create-field">
+                    <label for="food-fiber">Kostfibre (g)</label>
+                    <InputNumber id="food-fiber" class="form-control" min="0" max="999999.999" step="0.001" @bind-Value="_form.FiberPer100g" />
+                </div>
+            </div>
+
+            <div class="food-create-actions">
+                <button type="submit" class="btn btn-primary" disabled="@_saving">
+                    @(_saving ? "Gemmer ..." : IsEdit ? "Gem ændringer" : "Gem fødevare")
+                </button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@_saving" @onclick="Cancel">
+                    Annuller
+                </button>
+            </div>
+            </fieldset>
+        </EditForm>
+
+        @if (IsEdit)
+        {
+            <section class="food-delete-section">
+                <h2>Slet fødevare</h2>
+                <p>Fødevaren fjernes fra kataloget. Eksisterende opskrifter og måltider beholder deres navn og næringsværdier.</p>
+
+                @if (!_confirmDelete)
+                {
+                    <button type="button" class="btn btn-outline-danger" disabled="@_saving" @onclick="AskDelete">
+                        Slet fødevare
+                    </button>
+                }
+                else
+                {
+                    <p>Er du sikker på, at du vil slette denne fødevare?</p>
+                    <div class="food-create-actions">
+                        <button type="button" class="btn btn-danger" disabled="@_saving" @onclick="DeleteAsync">
+                            Ja, slet
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary" disabled="@_saving" @onclick="CancelDelete">
+                            Fortryd
+                        </button>
+                    </div>
+                }
+            </section>
+        }
+    }
+</main>
+
+@code {
+    [Parameter]
+    public Guid? FoodId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    private int _loadVersion;
+    private FoodForm _form = new();
+    private string? _error;
+    private bool _loading;
+    private bool _ready;
+    private bool _saving;
+    private bool _confirmDelete;
+
+    private bool IsEdit
+    {
+        get
+        {
+            return FoodId.HasValue;
+        }
+    }
+
+    private string ReturnDestination
+    {
+        get
+        {
+            if (ReturnUrl is not null &&
+                (ReturnUrl.Equals("/meals/add", StringComparison.OrdinalIgnoreCase) ||
+                 ReturnUrl.StartsWith("/meals/add?", StringComparison.OrdinalIgnoreCase)))
+            {
+                return ReturnUrl;
+            }
+
+            if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out DateOnly date) && date != default)
+            {
+                int mealType = MealTypeParameter is >= 1 and <= 4 ? MealTypeParameter.Value : 1;
+                return $"/meals/add?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={mealType}&tab=my-foods";
+            }
+
+            return "/meals/add?tab=my-foods";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _loading = false;
+        _error = null;
+        _confirmDelete = false;
+        _ready = !IsEdit;
+
+        if (!IsEdit)
+        {
+            _form = new FoodForm();
+            return;
+        }
+
+        _loading = true;
+
+        try
+        {
+            FoodItem food = await FoodApi.GetByIdAsync(FoodId!.Value);
+
+            if (version != _loadVersion) return;
+            if (AccountApi.CurrentUser is null || food.CreatedByUserId != AccountApi.CurrentUser.Id)
+            {
+                _error = "Du kan kun redigere og slette fødevarer, du selv har oprettet.";
+                return;
+            }
+
+            _form = new FoodForm
+            {
+                Name = food.Name,
+                Brand = food.Brand,
+                CaloriesPer100g = food.CaloriesPer100g,
+                ProteinPer100g = food.ProteinPer100g,
+                CarbohydratesPer100g = food.CarbohydratesPer100g,
+                FatPer100g = food.FatPer100g,
+                FiberPer100g = food.FiberPer100g
+            };
+
+            _ready = true;
+        }
+        catch (ApiRequestException exception)
+        {
+            HandleApiError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte serveren.";
+        }
+        catch (Exception)
+        {
+            _error = "Fødevare kunne ikke indlæses.";
+        }
+        finally
+        {
+            if (version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !_ready)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            if (IsEdit)
+            {
+                await FoodApi.UpdateAsync(FoodId!.Value, _form);
+            }
+            else
+            {
+                await FoodApi.CreateAsync(_form);
+            }
+
+            Navigation.NavigateTo(ReturnDestination);
+        }
+        catch (ApiRequestException exception)
+        {
+            HandleApiError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forespørgslen fik timeout.";
+        }
+        catch (Exception)
+        {
+            _error = "Fødevare kunne ikke gemmes.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void AskDelete()
+    {
+        _confirmDelete = true;
+    }
+
+    private void CancelDelete()
+    {
+        _confirmDelete = false;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_saving || !IsEdit || !_ready || !_confirmDelete)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            await FoodApi.DeleteAsync(FoodId!.Value);
+            Navigation.NavigateTo(ReturnDestination);
+        }
+        catch (ApiRequestException exception)
+        {
+            HandleApiError(exception);
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forespørgslen fik timeout.";
+        }
+        catch (Exception)
+        {
+            _error = "Fødevaren kunne ikke slettes.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void HandleApiError(ApiRequestException exception)
+    {
+        if (exception.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+
+        if (exception.StatusCode == HttpStatusCode.Forbidden)
+        {
+            _error = "Du kan kun redigere og slette fødevarer, du selv har oprettet.";
+            return;
+        }
+
+        _error = exception.Message;
+    }
+
+    private void Cancel()
+    {
+        if (!_saving) Navigation.NavigateTo(ReturnDestination);
+    }
+}

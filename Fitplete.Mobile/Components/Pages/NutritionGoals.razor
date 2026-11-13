@@ -1,0 +1,170 @@
+@page "/nutrition/goals"
+@attribute [Authorize]
+@using System.Net
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject NutritionGoalApiService Goals
+@inject NavigationManager Navigation
+
+<PageTitle>Ernæringsmål – Fitplete</PageTitle>
+
+<main class="goals-page">
+    <header class="goals-top">
+        <h1>Mine ernæringsmål</h1>
+    </header>
+
+    <p class="goals-intro">Indstil dine daglige mål. Sæt et felt til 0, hvis du ikke ønsker et mål for det.</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="alert alert-danger" role="alert">@_error</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_success))
+    {
+        <p class="alert alert-success" role="status">@_success</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Henter mål ...</p>
+    }
+    else
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="nutrition-goals-form">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="goals-fields">
+                <div>
+                    <label for="goal-calories">Kalorier (kcal)</label>
+                    <InputNumber id="goal-calories" class="form-control" @bind-Value="_form.Calories" step="1" min="0" />
+                </div>
+                <div>
+                    <label for="goal-protein">Protein (g)</label>
+                    <InputNumber id="goal-protein" class="form-control" @bind-Value="_form.Protein" step="0.1" min="0" />
+                </div>
+                <div>
+                    <label for="goal-carbs">Kulhydrat (g)</label>
+                    <InputNumber id="goal-carbs" class="form-control" @bind-Value="_form.Carbohydrates" step="0.1" min="0" />
+                </div>
+                <div>
+                    <label for="goal-fat">Fedt (g)</label>
+                    <InputNumber id="goal-fat" class="form-control" @bind-Value="_form.Fat" step="0.1" min="0" />
+                </div>
+                <div>
+                    <label for="goal-fiber">Kostfibre (g)</label>
+                    <InputNumber id="goal-fiber" class="form-control" @bind-Value="_form.Fiber" step="0.1" min="0" />
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary goals-save" disabled="@_saving">
+                @(_saving ? "Gemmer ..." : "Gem mine mål")
+            </button>
+        </EditForm>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    private NutritionGoalForm _form = new();
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+    private string? _success;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            NutritionGoalItem saved = await Goals.GetAsync();
+            _form = new NutritionGoalForm
+            {
+                Calories = saved.Calories,
+                Protein = saved.Protein,
+                Carbohydrates = saved.Carbohydrates,
+                Fat = saved.Fat,
+                Fiber = saved.Fiber
+            };
+        }
+        catch (ApiRequestException exception)
+        {
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kan ikke kontakte API'et.";
+        }
+        catch (Exception)
+        {
+            _error = "Kunne ikke hente dine mål.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        _saving = true;
+        _error = null;
+        _success = null;
+
+        try
+        {
+            await Goals.SaveAsync(_form);
+            _success = "Dine mål er gemt.";
+        }
+        catch (ApiRequestException exception)
+        {
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kan ikke kontakte API'et.";
+        }
+        catch (Exception)
+        {
+            _error = "Dine mål kunne ikke gemmes.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+        {
+            string value = date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            Navigation.NavigateTo($"/meals?date={value}");
+            return;
+        }
+
+        Navigation.NavigateTo("/meals");
+    }
+}

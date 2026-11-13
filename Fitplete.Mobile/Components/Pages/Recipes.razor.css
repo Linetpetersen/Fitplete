@@ -1,0 +1,125 @@
+.recipes-page {
+    color: var(--fitplete-text);
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 1.1rem 0.7rem 5rem;
+}
+
+.recipes-heading,
+.recipe-card-heading,
+.recipe-actions,
+.recipes-search {
+    display: flex;
+    gap: 0.65rem;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+}
+
+.recipes-heading h1 {
+    color: #901F46;
+    margin-bottom: 0.2rem;
+}
+
+.recipes-heading p,
+.recipe-muted {
+    color: var(--fitplete-muted);
+}
+
+.recipes-search {
+    margin: 1.3rem 0;
+}
+
+.recipes-search input {
+    flex: 1 1 180px;
+}
+
+.recipe-card,
+.recipe-editor {
+    border: 1px solid var(--fitplete-border);
+    border-radius: 16px;
+    padding: 1rem;
+    margin-bottom: 0.85rem;
+    background: #FFFFFF;
+    box-shadow: 0 2px 12px rgba(144, 31, 70, 0.045);
+}
+
+.recipe-card-heading strong {
+    color: #901F46;
+    font-size: 1.1rem;
+}
+
+.recipe-card-heading span,
+.recipe-card p {
+    color: var(--fitplete-muted);
+}
+
+.recipe-editor {
+    margin-top: 1.4rem;
+}
+
+.recipe-editor h2,
+.recipe-editor h3,
+.recipe-editor h4 {
+    color: #901F46;
+}
+
+.recipe-ingredient {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--fitplete-border);
+}
+
+.recipe-add-ingredient,
+.recipe-edit-grams,
+.recipe-totals {
+    border-radius: 12px;
+    background: #FFF7F9;
+    padding: 1rem;
+    margin-top: 1rem;
+}
+
+.recipe-add-ingredient > *,
+.recipe-edit-grams > * {
+    margin-bottom: 0.7rem;
+}
+
+.recipe-nutrition-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.recipe-nutrition-grid > div {
+    border-radius: 12px;
+    background: #FFFFFF;
+    padding: 0.85rem;
+}
+
+.recipe-nutrition-grid strong {
+    color: #901F46;
+}
+
+.recipe-nutrition-grid p {
+    margin-bottom: 0.3rem;
+}
+
+.btn-secondary {
+    border-color: var(--fitplete-border);
+    background: var(--fitplete-surface);
+    color: var(--fitplete-primary);
+}
+
+.btn-sm { min-height: 44px; padding: .5rem .8rem; font-size: .95rem; }
+.recipe-card, .recipe-editor, .recipe-ingredient { overflow-wrap: anywhere; }
+.recipe-card-heading strong { min-width: 0; }
+.alert-warning { padding: 1rem; border: 1px solid #debd76; border-radius: 12px; background: #fff4dc; }
+
+@media (max-width: 440px) {
+    .recipe-nutrition-grid {
+        grid-template-columns: 1fr;
+    }
+}

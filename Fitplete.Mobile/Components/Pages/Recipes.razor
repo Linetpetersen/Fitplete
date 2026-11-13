@@ -1,0 +1,27 @@
+@page "/recipes"
+@attribute [Authorize]
+@using System.Globalization
+@using Microsoft.AspNetCore.Authorization
+@inject NavigationManager Navigation
+
+<p>Åbner dine opskrifter ...</p>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        string target = "/meals/add?tab=my-recipes";
+        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default)
+        {
+            target += $"&date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+        }
+        if (MealTypeParameter is >= 1 and <= 4) target += $"&mealType={MealTypeParameter}";
+        Navigation.NavigateTo(target, replace: true);
+    }
+}

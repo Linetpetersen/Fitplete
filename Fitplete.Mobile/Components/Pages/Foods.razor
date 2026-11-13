@@ -1,0 +1,451 @@
+@page "/foods"
+@attribute [Authorize]
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject FoodApiService FoodApi
+@inject NavigationManager Navigation
+
+<h1>Fødevarer</h1>
+
+<p>Administrér fødevarer og beregn deres næringsindhold.</p>
+
+<div class="d-flex gap-2 mb-3">
+    <input class="form-control"
+           id="food-search"
+           aria-label="Søg efter fødevare"
+           placeholder="Søg efter navn eller mærke..."
+           @bind="_search"
+           @bind:event="oninput" />
+
+    <button type="button"
+            class="btn btn-primary"
+            disabled="@_busy"
+            @onclick="LoadAsync">
+        Søg
+    </button>
+</div>
+
+<button type="button"
+        class="btn btn-success mb-3"
+        disabled="@_busy"
+        @onclick="BeginCreate">
+    Opret fødevare
+</button>
+
+@if (_busy)
+{
+    <p>Indlæser...</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(_error))
+{
+    <p class="alert alert-danger" role="alert">@_error</p>
+}
+
+@if (!string.IsNullOrWhiteSpace(_success))
+{
+    <p class="alert alert-success" role="status">@_success</p>
+}
+
+@if (_editing)
+{
+    <div class="card p-3 mb-4">
+        <h2>@(_editingId.HasValue ? "Rediger fødevare" : "Ny fødevare")</h2>
+
+        <EditForm Model="_form"
+                  OnValidSubmit="SaveAsync"
+                  FormName="food-edit">
+
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+
+            <div class="mb-3">
+                <label class="form-label" for="food-name">Navn</label>
+                <InputText id="food-name" class="form-control"
+                           @bind-Value="_form.Name" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-brand">Mærke / brand (valgfrit)</label>
+                <InputText id="food-brand" class="form-control" @bind-Value="_form.Brand" />
+            </div>
+
+            <p>Næringsindhold pr. 100 gram</p>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-caloriesper100g">Kalorier (kcal)</label>
+                <InputNumber id="food-caloriesper100g" class="form-control"
+                             min="0"
+                             step="0.001"
+                             @bind-Value="_form.CaloriesPer100g" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-proteinper100g">Protein (g)</label>
+                <InputNumber id="food-proteinper100g" class="form-control"
+                             min="0"
+                             step="0.001"
+                             @bind-Value="_form.ProteinPer100g" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-carbohydratesper100g">Kulhydrat (g)</label>
+                <InputNumber id="food-carbohydratesper100g" class="form-control"
+                             min="0"
+                             step="0.001"
+                             @bind-Value="_form.CarbohydratesPer100g" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-fatper100g">Fedt (g)</label>
+                <InputNumber id="food-fatper100g" class="form-control"
+                             min="0"
+                             step="0.001"
+                             @bind-Value="_form.FatPer100g" />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label" for="food-fiberper100g">Kostfibre (g)</label>
+                <InputNumber id="food-fiberper100g" class="form-control"
+                             min="0"
+                             step="0.001"
+                             @bind-Value="_form.FiberPer100g" />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit"
+                        class="btn btn-primary"
+                        disabled="@_busy">
+                    Gem
+                </button>
+
+                <button type="button"
+                        class="btn btn-secondary"
+                        @onclick="CancelEdit">
+                    Annuller
+                </button>
+            </div>
+        </EditForm>
+    </div>
+}
+
+<h2>Fødevarekatalog</h2>
+@if (_foods.Count == 25)
+{
+    <p>Viser højst 25 fødevarer. Søg efter navn eller mærke for at afgrænse listen.</p>
+}
+
+@if (!_busy && _foods.Count == 0)
+{
+    <p>Ingen fødevarer fundet.</p>
+}
+
+@foreach (FoodItem food in _foods)
+{
+    <div class="card p-3 mb-2" @key="food.Id" data-food-id="@food.Id">
+        <h3 class="h5">@food.Name</h3>
+        @if (!string.IsNullOrWhiteSpace(food.Brand))
+        {
+            <p class="nutrition-caption">@food.Brand</p>
+        }
+
+        <p class="nutrition-caption">Pr. 100 gram</p>
+
+        <p class="mb-2">
+            @food.CaloriesPer100g.ToString("0.###") kcal |
+            @food.ProteinPer100g.ToString("0.###") g protein |
+            @food.CarbohydratesPer100g.ToString("0.###") g kulhydrat |
+            @food.FatPer100g.ToString("0.###") g fedt |
+            @food.FiberPer100g.ToString("0.###") g fibre
+        </p>
+
+        <div class="d-flex gap-2 flex-wrap">
+            <button type="button"
+                    class="btn btn-outline-primary btn-sm"
+                    disabled="@_busy"
+                    @onclick="() => SelectFood(food)">
+                Beregn
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline-secondary btn-sm"
+                    disabled="@_busy"
+                    @onclick="() => BeginEdit(food)">
+                Rediger
+            </button>
+
+            <button type="button"
+                    class="btn btn-outline-danger btn-sm"
+                    disabled="@_busy"
+                    @onclick="() => RequestDelete(food)">
+                Slet
+            </button>
+        </div>
+    </div>
+}
+
+@if (_selectedFood is not null)
+{
+    <div class="card p-3 mt-4">
+        <h2>Næringsberegning</h2>
+
+        <h3 class="h5">@_selectedFood.Name</h3>
+
+        <div class="mb-3">
+            <label class="form-label" for="food-grams">Mængde (gram)</label>
+            <InputNumber id="food-grams" class="form-control"
+                         min="0"
+                         step="0.1"
+                         @bind-Value="_grams" />
+        </div>
+
+        <button type="button"
+                class="btn btn-primary"
+                disabled="@_busy"
+                @onclick="CalculateAsync">
+            Beregn næringsindhold
+        </button>
+
+        @if (_nutrition is not null)
+        {
+            <div class="mt-3">
+                <p>Kalorier: @_nutrition.Calories.ToString("0.##") kcal</p>
+                <p>Protein: @_nutrition.Protein.ToString("0.##") g</p>
+                <p>Kulhydrat: @_nutrition.Carbohydrates.ToString("0.##") g</p>
+                <p>Fedt: @_nutrition.Fat.ToString("0.##") g</p>
+                <p>Kostfibre: @_nutrition.Fiber.ToString("0.##") g</p>
+            </div>
+        }
+    </div>
+}
+
+@if (_pendingDelete is not null)
+{
+    <div class="alert alert-warning mt-4">
+        <p>Vil du slette @_pendingDelete.Name?</p>
+
+        <button type="button"
+                class="btn btn-danger me-2"
+                disabled="@_busy"
+                @onclick="DeleteAsync">
+            Ja, slet
+        </button>
+
+        <button type="button"
+                class="btn btn-secondary"
+                @onclick="CancelDelete">
+            Annuller
+        </button>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<FoodItem> _foods = [];
+
+    private FoodForm _form = new();
+    private FoodItem? _selectedFood;
+    private FoodItem? _pendingDelete;
+    private NutritionResult? _nutrition;
+
+    private Guid? _editingId;
+    private string _search = string.Empty;
+    private string? _error;
+    private string? _success;
+
+    private decimal _grams = 100m;
+    private bool _editing;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        await RunAsync(async () =>
+        {
+            _foods = await FoodApi.SearchAsync(_search);
+        });
+    }
+
+    private void BeginCreate()
+    {
+        _editingId = null;
+        _form = new FoodForm();
+        _editing = true;
+        _error = null;
+        _success = null;
+    }
+
+    private void BeginEdit(FoodItem food)
+    {
+        _editingId = food.Id;
+
+        _form = new FoodForm
+        {
+            Name = food.Name,
+            Brand = food.Brand,
+            CaloriesPer100g = food.CaloriesPer100g,
+            ProteinPer100g = food.ProteinPer100g,
+            CarbohydratesPer100g = food.CarbohydratesPer100g,
+            FatPer100g = food.FatPer100g,
+            FiberPer100g = food.FiberPer100g
+        };
+
+        _editing = true;
+        _error = null;
+        _success = null;
+    }
+
+    private void CancelEdit()
+    {
+        _editing = false;
+        _editingId = null;
+    }
+
+    private async Task SaveAsync()
+    {
+        await RunAsync(async () =>
+        {
+            bool isUpdate = _editingId.HasValue;
+
+            if (isUpdate)
+            {
+                await FoodApi.UpdateAsync(_editingId!.Value, _form);
+            }
+            else
+            {
+                await FoodApi.CreateAsync(_form);
+            }
+
+            _editing = false;
+            _editingId = null;
+            _selectedFood = null;
+            _nutrition = null;
+
+            _foods = await FoodApi.SearchAsync(_search);
+
+            _success = isUpdate
+                ? "Fødevare opdateret."
+                : "Fødevare oprettet.";
+        });
+    }
+
+    private void SelectFood(FoodItem food)
+    {
+        _selectedFood = food;
+        _grams = 100m;
+        _nutrition = null;
+    }
+
+    private async Task CalculateAsync()
+    {
+        if (_selectedFood is null)
+        {
+            return;
+        }
+
+        if (_grams < 0)
+        {
+            _nutrition = null;
+            _error = "Mængden må ikke være negativ.";
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            _nutrition = await FoodApi.CalculateAsync(
+                _selectedFood.Id,
+                _grams);
+        });
+    }
+
+    private void RequestDelete(FoodItem food)
+    {
+        _pendingDelete = food;
+    }
+
+    private void CancelDelete()
+    {
+        _pendingDelete = null;
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_pendingDelete is null)
+        {
+            return;
+        }
+
+        Guid id = _pendingDelete.Id;
+
+        await RunAsync(async () =>
+        {
+            await FoodApi.DeleteAsync(id);
+
+            _pendingDelete = null;
+            if (_editingId == id)
+            {
+                _editing = false;
+                _editingId = null;
+            }
+
+            if (_selectedFood?.Id == id)
+            {
+                _selectedFood = null;
+                _nutrition = null;
+            }
+
+            _foods = await FoodApi.SearchAsync(_search);
+
+            _success = "Fødevare slettet.";
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        _error = null;
+        _success = null;
+
+        try
+        {
+            await action();
+        }
+        catch (ApiRequestException exception)
+        {
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Kunne ikke kontakte API'et.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forbindelsen til API'et fik timeout.";
+        }
+        catch (Exception)
+        {
+            _error = "Der opstod en uventet fejl.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

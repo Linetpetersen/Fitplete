@@ -1,0 +1,8 @@
+.goals-page { max-width: 640px; margin: 0 auto; padding: 20px 16px 60px; color: #39242e; }
+.goals-top { display: flex; align-items: center; gap: 12px; }
+.goals-top h1 { margin: 0; font-size: 1.5rem; font-weight: 750; }
+.goals-back { width: 42px; height: 42px; border: 1px solid #efd8e0; border-radius: 50%; background: #fff; font-size: 1.6rem; color: #901f46; }
+.goals-intro { color: #775b68; margin: 18px 0; line-height: 1.5; }
+.goals-fields { background: white; border: 1px solid #f0dce3; border-radius: 20px; padding: 18px; display: grid; gap: 16px; }
+.goals-fields label { display: block; margin-bottom: 6px; font-weight: 650; }
+.goals-save { border-radius: 16px; margin-top: 16px; padding: 12px 22px; width: 100%; }

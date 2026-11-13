@@ -1,10 +1,407 @@
 @page "/"
-@using Microsoft.AspNetCore.Authorization
-@using Fitplete.Mobile.Services
+@layout CalendarLayout
 @attribute [Authorize]
-@inject AccountApiService Account
+@using System.Globalization
+@using Fitplete.Mobile.Components.Layout
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject ICalendarDataService CalendarData
+@inject NavigationManager Navigation
 
-<h1>Fitplete</h1>
-<p>Velkommen, @Account.CurrentUser?.UserName!</p>
-<p>Her kan du se og opdatere dine profiloplysninger.</p>
-<a class="btn btn-primary" href="/profile">Min profil</a>
+<PageTitle>Fitplete – Kalender</PageTitle>
+
+<div class="fitplete-home" data-selected-date="@_selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="calendar-error" role="alert">@_error</p>
+    }
+
+    @if (_showMonthView)
+    {
+        <section class="calendar-surface month-surface" aria-label="Månedsoversigt">
+            <div class="month-toolbar">
+                <button type="button" class="month-navigation" aria-label="Forrige måned" @onclick="() => ChangeMonthAsync(-1)">‹</button>
+                <h1>@FormatMonth(_visibleMonth)</h1>
+                <button type="button" class="month-navigation" aria-label="Næste måned" @onclick="() => ChangeMonthAsync(1)">›</button>
+            </div>
+
+            <div class="weekday-headings">
+                @foreach (string name in WeekdayNames)
+                {
+                    <span>@name</span>
+                }
+            </div>
+
+            <div class="month-grid">
+                @foreach (DateOnly? day in MonthCells)
+                {
+                    @if (day.HasValue)
+                    {
+                        <button type="button" class="@MonthDayClass(day.Value)"
+                                aria-label="@FormatFullDate(day.Value)"
+                                aria-pressed="@(day.Value == _selectedDate ? "true" : "false")"
+                                aria-current="@(day.Value == Today ? "date" : null)"
+                                @onclick="() => SelectDateAsync(day.Value)">
+                            <span class="month-day-number">@day.Value.Day</span>
+                            <span class="entry-dots" aria-hidden="true">
+                                @if (HasEntry(day.Value, CalendarArea.Nutrition))
+                                {
+                                    <span class="entry-dot dot-nutrition"></span>
+                                }
+                                @if (HasEntry(day.Value, CalendarArea.Training))
+                                {
+                                    <span class="entry-dot dot-training"></span>
+                                }
+                                @if (HasEntry(day.Value, CalendarArea.Cycle))
+                                {
+                                    <span class="entry-dot dot-cycle"></span>
+                                }
+                            </span>
+                        </button>
+                    }
+                    else
+                    {
+                        <span class="month-empty" aria-hidden="true"></span>
+                    }
+                }
+            </div>
+
+            <div class="month-legend">
+                <span><i class="entry-dot dot-nutrition"></i> Madplan</span>
+                <span><i class="entry-dot dot-training"></i> Træning</span>
+                <span><i class="entry-dot dot-cycle"></i> Cyklus</span>
+            </div>
+        </section>
+
+        <button type="button" class="back-to-day" @onclick="CloseMonthViewAsync">Tilbage til dagen</button>
+    }
+    else
+    {
+        <section class="date-hero" aria-label="Valgt dato">
+            <span class="date-eyebrow">@(_selectedDate == Today ? "I dag" : "Din kalender")</span>
+            <h1>@FormatFullDate(_selectedDate)</h1>
+            <p>Din madplan, træning og cyklus på ét sted.</p>
+        </section>
+
+        <section class="calendar-surface week-surface" aria-label="Ugekalender">
+            <div class="week-toolbar">
+                <button type="button" class="week-navigation" aria-label="Forrige uge" @onclick="() => ShiftWeekAsync(-1)">‹</button>
+                <span>Uge @GetWeekNumber(_selectedDate)</span>
+                <button type="button" class="week-navigation" aria-label="Næste uge" @onclick="() => ShiftWeekAsync(1)">›</button>
+            </div>
+
+            <div class="week-days">
+                @foreach (DateOnly day in WeekDays)
+                {
+                    <button type="button" class="@WeekDayClass(day)"
+                            aria-label="@FormatFullDate(day)" aria-pressed="@(day == _selectedDate ? "true" : "false")"
+                            aria-current="@(day == Today ? "date" : null)"
+                            @onclick="() => SelectDateAsync(day)">
+                        <span class="week-day-label">@FormatWeekday(day)</span>
+                        <span class="week-day-number">@day.Day</span>
+                        <span class="week-entry-dots" aria-hidden="true">
+                            @if (HasAnyEntry(day))
+                            {
+                                <span class="entry-dot dot-any"></span>
+                            }
+                        </span>
+                    </button>
+                }
+            </div>
+        </section>
+
+        @if (_selectedDate != Today)
+        {
+            <button type="button" class="today-link" @onclick="GoToTodayAsync">Gå til i dag</button>
+        }
+
+        <div class="day-section-title">
+            <h2>Overblik over dagen</h2>
+            <span>@FormatShortDate(_selectedDate)</span>
+        </div>
+
+        <section class="activity-card nutrition-card" aria-labelledby="nutrition-title">
+            <div class="activity-heading">
+                <span class="activity-symbol" aria-hidden="true">✦</span>
+                <div>
+                    <h3 id="nutrition-title">Madplan</h3>
+                    <p>Morgenmad, frokost, aftensmad og snacks</p>
+                </div>
+            </div>
+            @if (EntriesForDay(CalendarArea.Nutrition).Count == 0)
+            {
+                <p class="empty-message">Ingen fødevarer eller opskrifter registreret på denne dag endnu.</p>
+            }
+            else
+            {
+                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Nutrition))
+                {
+                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                }
+            }
+            <a class="card-link" href="@($"/meals?date={_selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")">Åbn madplanen <span aria-hidden="true">›</span></a>
+        </section>
+
+        <section class="activity-card training-card" aria-labelledby="training-title">
+            <div class="activity-heading">
+                <span class="activity-symbol" aria-hidden="true">↗</span>
+                <div>
+                    <h3 id="training-title">Træning</h3>
+                    <p>Dagens plan og træningspas</p>
+                </div>
+            </div>
+            @if (EntriesForDay(CalendarArea.Training).Count == 0)
+            {
+                <p class="empty-message">Ingen træning registreret for denne dag endnu.</p>
+            }
+            else
+            {
+                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Training))
+                {
+                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                }
+            }
+        </section>
+
+        <section class="activity-card cycle-card" aria-labelledby="cycle-title">
+            <div class="activity-heading">
+                <span class="activity-symbol" aria-hidden="true">◌</span>
+                <div>
+                    <h3 id="cycle-title">Cyklus</h3>
+                    <p>Menstruation, symptomer og registreringer</p>
+                </div>
+            </div>
+            @if (EntriesForDay(CalendarArea.Cycle).Count == 0)
+            {
+                <p class="empty-message">Ingen cyklusregistreringer for denne dag endnu.</p>
+            }
+            else
+            {
+                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Cycle))
+                {
+                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                }
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo DanishCulture = new("da-DK");
+    private static readonly string[] WeekdayNames = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
+
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _visibleMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private IReadOnlyList<CalendarEntry> _entries = [];
+    private bool _showMonthView;
+    private string? _error;
+    private int _loadVersion;
+
+    private static DateOnly Today
+    {
+        get
+        {
+            return DateOnly.FromDateTime(DateTime.Today);
+        }
+    }
+
+    private IReadOnlyList<DateOnly> WeekDays
+    {
+        get
+        {
+            int offset = ((int)_selectedDate.DayOfWeek + 6) % 7;
+            DateOnly monday = _selectedDate.AddDays(-offset);
+
+            return Enumerable.Range(0, 7)
+                .Select(index => monday.AddDays(index))
+                .ToList();
+        }
+    }
+
+    private IReadOnlyList<DateOnly?> MonthCells
+    {
+        get
+        {
+            var days = new List<DateOnly?>();
+            int leadingDays = ((int)_visibleMonth.DayOfWeek + 6) % 7;
+            int numberOfDays = DateTime.DaysInMonth(_visibleMonth.Year, _visibleMonth.Month);
+
+            for (int i = 0; i < leadingDays; i++)
+            {
+                days.Add(null);
+            }
+
+            for (int day = 1; day <= numberOfDays; day++)
+            {
+                days.Add(new DateOnly(_visibleMonth.Year, _visibleMonth.Month, day));
+            }
+
+            while (days.Count % 7 != 0)
+            {
+                days.Add(null);
+            }
+
+            return days;
+        }
+    }
+
+    [SupplyParameterFromQuery(Name = "view")]
+    public string? RequestedView { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private string? _lastRouteState;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        string routeState = $"{RequestedView}|{RequestedDate}";
+        if (routeState == _lastRouteState) return;
+        _lastRouteState = routeState;
+        _selectedDate = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) && date != default
+            ? date : Today;
+        _visibleMonth = new DateOnly(_selectedDate.Year, _selectedDate.Month, 1);
+        _showMonthView = string.Equals(RequestedView, "month", StringComparison.OrdinalIgnoreCase);
+        await LoadEntriesAsync();
+    }
+
+    private async Task LoadEntriesAsync()
+    {
+        int version = ++_loadVersion;
+        _error = null;
+
+        try
+        {
+            DateOnly from;
+            DateOnly to;
+            if (_showMonthView)
+            {
+                from = _visibleMonth;
+                to = _visibleMonth.AddMonths(1).AddDays(-1);
+            }
+            else
+            {
+                IReadOnlyList<DateOnly> week = WeekDays;
+                from = week[0];
+                to = week[^1];
+            }
+
+            IReadOnlyList<CalendarEntry> entries = await CalendarData.GetEntriesAsync(from, to);
+            if (version == _loadVersion)
+            {
+                _entries = entries;
+            }
+        }
+        catch (Exception)
+        {
+            if (version == _loadVersion)
+            {
+                _entries = [];
+                _error = "Kalenderregistreringer kunne ikke indlæses.";
+            }
+        }
+    }
+
+    private Task SelectDateAsync(DateOnly date)
+    {
+        Navigation.NavigateTo($"/?date={date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        return Task.CompletedTask;
+    }
+
+    private async Task ShiftWeekAsync(int numberOfWeeks)
+    {
+        await SelectDateAsync(_selectedDate.AddDays(numberOfWeeks * 7));
+    }
+
+    private async Task GoToTodayAsync()
+    {
+        await SelectDateAsync(Today);
+    }
+
+    private async Task ChangeMonthAsync(int numberOfMonths)
+    {
+        _visibleMonth = _visibleMonth.AddMonths(numberOfMonths);
+        await LoadEntriesAsync();
+    }
+
+    private Task CloseMonthViewAsync()
+    {
+        return SelectDateAsync(_selectedDate);
+    }
+
+    private IReadOnlyList<CalendarEntry> EntriesForDay(CalendarArea area)
+    {
+        return _entries.Where(entry => entry.Date == _selectedDate && entry.Area == area).ToList();
+    }
+
+    private bool HasEntry(DateOnly day, CalendarArea area)
+    {
+        return _entries.Any(entry => entry.Date == day && entry.Area == area);
+    }
+
+    private bool HasAnyEntry(DateOnly day)
+    {
+        return _entries.Any(entry => entry.Date == day);
+    }
+
+    private static string FormatMonth(DateOnly date)
+    {
+        return date.ToDateTime(TimeOnly.MinValue).ToString("MMMM yyyy", DanishCulture);
+    }
+
+    private static string FormatFullDate(DateOnly date)
+    {
+        return date.ToDateTime(TimeOnly.MinValue).ToString("dddd d. MMMM", DanishCulture);
+    }
+
+    private static string FormatShortDate(DateOnly date)
+    {
+        return date.ToDateTime(TimeOnly.MinValue).ToString("d. MMMM", DanishCulture);
+    }
+
+    private static string FormatWeekday(DateOnly date)
+    {
+        return date.ToDateTime(TimeOnly.MinValue).ToString("ddd", DanishCulture).TrimEnd('.');
+    }
+
+    private static int GetWeekNumber(DateOnly date)
+    {
+        return ISOWeek.GetWeekOfYear(date.ToDateTime(TimeOnly.MinValue));
+    }
+
+    private string WeekDayClass(DateOnly date)
+    {
+        string name = "week-day";
+
+        if (date == _selectedDate)
+        {
+            name += " is-selected";
+        }
+
+        if (date == Today)
+        {
+            name += " is-today";
+        }
+
+        return name;
+    }
+
+    private string MonthDayClass(DateOnly date)
+    {
+        string name = "month-day";
+
+        if (date == _selectedDate)
+        {
+            name += " is-selected";
+        }
+
+        if (date == Today)
+        {
+            name += " is-today";
+        }
+
+        return name;
+    }
+}
