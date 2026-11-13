@@ -57,6 +57,10 @@
                                 {
                                     <span class="entry-dot dot-cycle"></span>
                                 }
+                                @if (HasEntry(day.Value, CalendarArea.Habits))
+                                {
+                                    <span class="entry-dot dot-habits"></span>
+                                }
                             </span>
                         </button>
                     }
@@ -71,6 +75,7 @@
                 <span><i class="entry-dot dot-nutrition"></i> Madplan</span>
                 <span><i class="entry-dot dot-training"></i> Træning</span>
                 <span><i class="entry-dot dot-cycle"></i> Cyklus</span>
+                <span><i class="entry-dot dot-habits"></i> Habits</span>
             </div>
         </section>
 
@@ -81,7 +86,7 @@
         <section class="date-hero" aria-label="Valgt dato">
             <span class="date-eyebrow">@(_selectedDate == Today ? "I dag" : "Din kalender")</span>
             <h1>@FormatFullDate(_selectedDate)</h1>
-            <p>Din madplan, træning og cyklus på ét sted.</p>
+            <p>Din madplan, træning, cyklus og vaner på ét sted.</p>
         </section>
 
         <section class="calendar-surface week-surface" aria-label="Ugekalender">
@@ -126,21 +131,34 @@
                 <span class="activity-symbol" aria-hidden="true">✦</span>
                 <div>
                     <h3 id="nutrition-title">Madplan</h3>
-                    <p>Morgenmad, frokost, aftensmad og snacks</p>
+                    <p>Dagens madregistreringer</p>
                 </div>
             </div>
-            @if (EntriesForDay(CalendarArea.Nutrition).Count == 0)
+            @{
+                IReadOnlyList<CalendarEntry> nutritionEntries = EntriesForDay(CalendarArea.Nutrition);
+            }
+            @if (nutritionEntries.Count == 0)
             {
-                <p class="empty-message">Ingen fødevarer eller opskrifter registreret på denne dag endnu.</p>
+                <a class="empty-message entry-preview" href="@MealsUrl" aria-label="Åbn hele madplanen for denne dag">Ingen mad registreret på denne dag endnu.</a>
             }
             else
             {
-                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Nutrition))
-                {
-                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
-                }
+                CalendarEntry firstNutrition = nutritionEntries[0];
+                int additionalNutrition = nutritionEntries.Count - 1;
+                decimal dayCalories = nutritionEntries.Sum(entry => entry.Calories ?? 0m);
+
+                <a class="entry-row entry-preview" href="@MealsUrl" aria-label="Åbn hele madplanen for denne dag">
+                    <strong class="preview-name">
+                        @firstNutrition.Title
+                        @if (additionalNutrition > 0)
+                        {
+                            <span class="preview-count"> og @additionalNutrition flere</span>
+                        }
+                    </strong>
+                    <span class="preview-secondary">Hele dagen: @FormatCalories(dayCalories) kcal</span>
+                </a>
             }
-            <a class="card-link" href="@($"/meals?date={_selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}")">Åbn madplanen <span aria-hidden="true">›</span></a>
+            <a class="card-link" href="@MealsUrl">Åbn madplan <span aria-hidden="true">›</span></a>
         </section>
 
         <section class="activity-card training-card" aria-labelledby="training-title">
@@ -148,20 +166,44 @@
                 <span class="activity-symbol" aria-hidden="true">↗</span>
                 <div>
                     <h3 id="training-title">Træning</h3>
-                    <p>Dagens plan og træningspas</p>
+                    <p>Dagens træningspas</p>
                 </div>
             </div>
-            @if (EntriesForDay(CalendarArea.Training).Count == 0)
+            @{
+                IReadOnlyList<CalendarEntry> trainingEntries = EntriesForDay(CalendarArea.Training);
+            }
+            @if (trainingEntries.Count == 0)
             {
                 <p class="empty-message">Ingen træning registreret for denne dag endnu.</p>
             }
             else
             {
-                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Training))
-                {
-                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
-                }
+                <details class="preview-disclosure">
+                    <summary class="entry-row entry-preview preview-summary">
+                        <strong class="preview-name">
+                            @trainingEntries[0].Title
+                            @if (trainingEntries.Count > 1)
+                            {
+                                <span class="preview-count"> og @(trainingEntries.Count - 1) flere</span>
+                            }
+                        </strong>
+                        @if (!string.IsNullOrWhiteSpace(trainingEntries[0].Details))
+                        {
+                            <span class="preview-secondary">@trainingEntries[0].Details</span>
+                        }
+                    </summary>
+                    @if (trainingEntries.Count > 1)
+                    {
+                        <div class="preview-more-entries">
+                            @foreach (CalendarEntry entry in trainingEntries.Skip(1))
+                            {
+                                <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                            }
+                        </div>
+                    }
+                </details>
             }
+            <a class="card-link" href="@DayUrl("training")">Åbn træninger <span aria-hidden="true">›</span></a>
         </section>
 
         <section class="activity-card cycle-card" aria-labelledby="cycle-title">
@@ -169,20 +211,89 @@
                 <span class="activity-symbol" aria-hidden="true">◌</span>
                 <div>
                     <h3 id="cycle-title">Cyklus</h3>
-                    <p>Menstruation, symptomer og registreringer</p>
+                    <p>Dagens symptomer og registreringer</p>
                 </div>
             </div>
-            @if (EntriesForDay(CalendarArea.Cycle).Count == 0)
+            @{
+                IReadOnlyList<CalendarEntry> cycleEntries = EntriesForDay(CalendarArea.Cycle);
+            }
+            @if (cycleEntries.Count == 0)
             {
                 <p class="empty-message">Ingen cyklusregistreringer for denne dag endnu.</p>
             }
             else
             {
-                @foreach (CalendarEntry entry in EntriesForDay(CalendarArea.Cycle))
-                {
-                    <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
-                }
+                <details class="preview-disclosure">
+                    <summary class="entry-row entry-preview preview-summary">
+                        <strong class="preview-name">
+                            @cycleEntries[0].Title
+                            @if (cycleEntries.Count > 1)
+                            {
+                                <span class="preview-count"> og @(cycleEntries.Count - 1) flere</span>
+                            }
+                        </strong>
+                        @if (!string.IsNullOrWhiteSpace(cycleEntries[0].Details))
+                        {
+                            <span class="preview-secondary">@cycleEntries[0].Details</span>
+                        }
+                    </summary>
+                    @if (cycleEntries.Count > 1)
+                    {
+                        <div class="preview-more-entries">
+                            @foreach (CalendarEntry entry in cycleEntries.Skip(1))
+                            {
+                                <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                            }
+                        </div>
+                    }
+                </details>
             }
+            <a class="card-link" href="@DayUrl("cycle")">Åbn cyklus <span aria-hidden="true">›</span></a>
+        </section>
+
+        <section class="activity-card habits-card" aria-labelledby="habits-title">
+            <div class="activity-heading">
+                <span class="activity-symbol" aria-hidden="true">✓</span>
+                <div>
+                    <h3 id="habits-title">Habits</h3>
+                    <p>Dagens vaner</p>
+                </div>
+            </div>
+            @{
+                IReadOnlyList<CalendarEntry> habitsEntries = EntriesForDay(CalendarArea.Habits);
+            }
+            @if (habitsEntries.Count == 0)
+            {
+                <p class="empty-message">Ingen vaner registreret for denne dag endnu.</p>
+            }
+            else
+            {
+                <details class="preview-disclosure">
+                    <summary class="entry-row entry-preview preview-summary">
+                        <strong class="preview-name">
+                            @habitsEntries[0].Title
+                            @if (habitsEntries.Count > 1)
+                            {
+                                <span class="preview-count"> og @(habitsEntries.Count - 1) flere</span>
+                            }
+                        </strong>
+                        @if (!string.IsNullOrWhiteSpace(habitsEntries[0].Details))
+                        {
+                            <span class="preview-secondary">@habitsEntries[0].Details</span>
+                        }
+                    </summary>
+                    @if (habitsEntries.Count > 1)
+                    {
+                        <div class="preview-more-entries">
+                            @foreach (CalendarEntry entry in habitsEntries.Skip(1))
+                            {
+                                <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
+                            }
+                        </div>
+                    }
+                </details>
+            }
+            <a class="card-link" href="@DayUrl("habits")">Åbn habits <span aria-hidden="true">›</span></a>
         </section>
     }
 </div>
@@ -334,6 +445,23 @@
     private IReadOnlyList<CalendarEntry> EntriesForDay(CalendarArea area)
     {
         return _entries.Where(entry => entry.Date == _selectedDate && entry.Area == area).ToList();
+    }
+
+    private string MealsUrl
+    {
+        get
+        {
+            string date = _selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return $"/meals?date={date}";
+        }
+    }
+
+    private string DayUrl(string module) =>
+        $"/{module}?date={_selectedDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    private static string FormatCalories(decimal calories)
+    {
+        return calories.ToString("#,0.#", DanishCulture);
     }
 
     private bool HasEntry(DateOnly day, CalendarArea area)

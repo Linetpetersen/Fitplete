@@ -39,12 +39,21 @@
 
     @if (ShowBack)
     {
-        <a class="fitplete-back-link" href="@BackUrl" aria-label="Tilbage">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M15 18l-6-6 6-6" />
-            </svg>
-            <span>Tilbage</span>
-        </a>
+        <nav class="fitplete-secondary-nav" aria-label="Tilbage og hurtig adgang">
+            <a class="fitplete-back-link" href="@BackUrl" aria-label="Tilbage">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M15 18l-6-6 6-6" />
+                </svg>
+                <span>Tilbage</span>
+            </a>
+            @if (ShowNutritionShortcuts)
+            {
+                <div class="fitplete-quick-links">
+                    <a class="fitplete-quick-link" href="@MyFoodsUrl">Mine fødevarer</a>
+                    <a class="fitplete-quick-link" href="@MyRecipesUrl">Mine opskrifter</a>
+                </div>
+            }
+        </nav>
     }
 </header>
 
@@ -130,6 +139,29 @@
         }
     }
 
+    private bool ShowNutritionShortcuts
+    {
+        get
+        {
+            return CurrentPath.StartsWith("/foods", StringComparison.OrdinalIgnoreCase) ||
+                   CurrentPath.StartsWith("/recipes", StringComparison.OrdinalIgnoreCase) ||
+                   CurrentPath.StartsWith("/meals", StringComparison.OrdinalIgnoreCase) ||
+                   CurrentPath.StartsWith("/nutrition", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    private string MyFoodsUrl => BuildFinderShortcut("my-foods");
+
+    private string MyRecipesUrl => BuildFinderShortcut("my-recipes");
+
+    private string BuildFinderShortcut(string tab)
+    {
+        string date = DateFromQuery ?? DateOnly.FromDateTime(DateTime.Today)
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+        return $"/meals/add?date={date}&mealType={MealTypeFromQuery}&tab={tab}";
+    }
+
     private string MonthUrl
     {
         get
@@ -146,13 +178,17 @@
             string? date = DateFromQuery;
             string query = date is null ? string.Empty : $"?date={date}";
 
-            if (CurrentPath == "/recipes/create" || CurrentPath.StartsWith("/recipes/edit/", StringComparison.OrdinalIgnoreCase))
+            if (CurrentPath == "/recipes/create" ||
+                CurrentPath.StartsWith("/recipes/edit/", StringComparison.OrdinalIgnoreCase) ||
+                CurrentPath.StartsWith("/recipes/details/", StringComparison.OrdinalIgnoreCase))
             {
                 string separator = date is null ? "?" : "&";
                 return MealAddReturnUrl ?? $"/meals/add{query}{separator}mealType={MealTypeFromQuery}&tab=my-recipes";
             }
 
-            if (CurrentPath == "/foods/create" || CurrentPath.StartsWith("/foods/edit/", StringComparison.OrdinalIgnoreCase))
+            if (CurrentPath == "/foods/create" ||
+                CurrentPath.StartsWith("/foods/edit/", StringComparison.OrdinalIgnoreCase) ||
+                CurrentPath.StartsWith("/foods/details/", StringComparison.OrdinalIgnoreCase))
             {
                 string separator = date is null ? "?" : "&";
                 return MealAddReturnUrl ?? $"/meals/add{query}{separator}mealType={MealTypeFromQuery}&tab=my-foods";
@@ -163,7 +199,7 @@
                 return $"/meals{query}";
             }
 
-            if (CurrentPath == "/meals")
+            if (CurrentPath is "/meals" or "/training" or "/cycle" or "/habits")
             {
                 return $"/{query}";
             }

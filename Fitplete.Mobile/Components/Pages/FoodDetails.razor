@@ -1,0 +1,313 @@
+@page "/foods/details/{FoodId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject FoodApiService Foods
+@inject MealApiService Meals
+@inject AccountApiService Accounts
+@inject NavigationManager Navigation
+
+<PageTitle>@(_food is null ? "Fødevare" : _food.Name) – Fitplete</PageTitle>
+
+<main class="food-details-page">
+    @if (_loading)
+    {
+        <p class="food-details-muted">Henter fødevare ...</p>
+    }
+    else if (_food is null)
+    {
+        <section class="food-details-card">
+            <h1>Fødevare ikke fundet</h1>
+            <p class="food-details-muted">@(_error ?? "Fødevaren findes ikke længere i kataloget.")</p>
+            <a class="food-details-text-link" href="@ReturnDestination">Tilbage til madfinderen</a>
+        </section>
+    }
+    else
+    {
+        <div class="food-details-title">
+            <span class="food-details-kicker">Fødevare</span>
+            <h1>@_food.Name</h1>
+            @if (!string.IsNullOrWhiteSpace(_food.Brand))
+            {
+                <p class="food-details-brand">Mærke: @_food.Brand</p>
+            }
+            else
+            {
+                <p class="food-details-brand">Intet mærke angivet</p>
+            }
+        </div>
+
+        <section class="food-details-card" aria-label="Næringsindhold per 100 gram">
+            <div class="food-details-section-head">
+                <h2>Næringsindhold</h2>
+                <span>Pr. 100 g</span>
+            </div>
+            <div class="food-details-energy">
+                <strong>@Format(_food.CaloriesPer100g)</strong>
+                <span>kcal</span>
+            </div>
+            <div class="food-details-nutrients">
+                <div><span>Protein</span><strong>@Format(_food.ProteinPer100g) g</strong></div>
+                <div><span>Kulhydrat</span><strong>@Format(_food.CarbohydratesPer100g) g</strong></div>
+                <div><span>Fedt</span><strong>@Format(_food.FatPer100g) g</strong></div>
+                <div><span>Kostfibre</span><strong>@FormatFiber(_food.FiberPer100g)</strong></div>
+            </div>
+        </section>
+
+        <section class="food-details-card" aria-label="Beregn næringsindhold efter gram">
+            <h2>Beregn en mængde</h2>
+            <label for="food-details-grams">Mængde i gram</label>
+            <div class="food-details-gram-control">
+                <input id="food-details-grams" type="number" min="0.001" max="100000" step="0.001"
+                       inputmode="decimal" disabled="@_saving" @bind="_gramsText" @bind:event="oninput" />
+                <span>g</span>
+            </div>
+            @if (IsValidGrams)
+            {
+                <div class="food-details-calculated">
+                    <div class="food-details-calculated-energy">
+                        <strong>@Format(_food.CaloriesPer100g * Factor) kcal</strong>
+                        <span>for @Format(_grams) g</span>
+                    </div>
+                    <div class="food-details-calculated-row"><span>Protein</span><strong>@Format(_food.ProteinPer100g * Factor) g</strong></div>
+                    <div class="food-details-calculated-row"><span>Kulhydrat</span><strong>@Format(_food.CarbohydratesPer100g * Factor) g</strong></div>
+                    <div class="food-details-calculated-row"><span>Fedt</span><strong>@Format(_food.FatPer100g * Factor) g</strong></div>
+                    <div class="food-details-calculated-row"><span>Kostfibre</span><strong>@Format((_food.FiberPer100g ?? 0m) * Factor) g</strong></div>
+                </div>
+            }
+            else
+            {
+                <p class="food-details-validation" role="alert">Indtast en mængde over 0 og højst 100.000 g, med maksimalt tre decimaler.</p>
+            }
+            @if (!_food.FiberPer100g.HasValue)
+            {
+                <p class="food-details-muted">Kostfibre er ikke oplyst. Beregningen bruger 0 g.</p>
+            }
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <p class="alert alert-danger" role="alert">@_error</p>
+        }
+
+        <button class="food-details-add" disabled="@(_saving || !IsValidGrams)" @onclick="AddToMealAsync">
+            @(_saving ? "Tilføjer ..." : $"Tilføj til {MealLabel(_mealType)}")
+        </button>
+
+        @if (IsOwner)
+        {
+            <a class="food-details-edit" href="@EditUrl">Rediger fødevare</a>
+        }
+    }
+</main>
+
+@code {
+    [Parameter]
+    public Guid FoodId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private static readonly CultureInfo Danish = new("da-DK");
+    private FoodItem? _food;
+    private string _gramsText = "100";
+    private decimal _grams => decimal.TryParse(_gramsText, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+        CultureInfo.InvariantCulture, out decimal amount) ? amount : 0m;
+    private int _loadVersion;
+    private bool _disposed;
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private MobileMealType _mealType = MobileMealType.Breakfast;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+
+    private bool IsOwner
+    {
+        get
+        {
+            return _food is not null &&
+                   Accounts.CurrentUser is not null &&
+                   _food.CreatedByUserId == Accounts.CurrentUser.Id;
+        }
+    }
+
+    private bool IsValidGrams
+    {
+        get
+        {
+            return _grams > 0m && _grams <= 100000m &&
+                   decimal.Round(_grams, 3) == _grams;
+        }
+    }
+
+    private decimal Factor => IsValidGrams ? _grams / 100m : 0m;
+
+    private string ReturnDestination
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ReturnUrl) &&
+                (ReturnUrl.Equals("/meals/add", StringComparison.OrdinalIgnoreCase) ||
+                 ReturnUrl.StartsWith("/meals/add?", StringComparison.OrdinalIgnoreCase)))
+            {
+                return ReturnUrl;
+            }
+
+            string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return $"/meals/add?date={date}&mealType={(int)_mealType}&tab=my-foods";
+        }
+    }
+
+    private string EditUrl
+    {
+        get
+        {
+            string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string query = $"date={date}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(ReturnDestination)}";
+            return $"/foods/edit/{FoodId}?{query}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _error = null;
+        _food = null;
+        _date = DateOnly.FromDateTime(DateTime.Today);
+        _mealType = MobileMealType.Breakfast;
+        _loading = true;
+        _gramsText = "100";
+
+        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default)
+        {
+            _date = date;
+        }
+
+        if (MealTypeParameter.HasValue &&
+            Enum.IsDefined(typeof(MobileMealType), MealTypeParameter.Value))
+        {
+            _mealType = (MobileMealType)MealTypeParameter.Value;
+        }
+
+        try
+        {
+            FoodItem found = await Foods.GetByIdAsync(FoodId);
+            if (!_disposed && version == _loadVersion) _food = found;
+        }
+        catch (ApiRequestException exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.StatusCode == HttpStatusCode.NotFound
+                ? "Fødevaren findes ikke længere i kataloget."
+                : exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Der kunne ikke oprettes forbindelse til serveren.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Fødevaren kunne ikke indlæses.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task AddToMealAsync()
+    {
+        if (_saving || _food is null || !IsValidGrams)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        string destination = ReturnDestination;
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            await Meals.CreateAsync(new CreateMobileMealRequest(
+                _date,
+                _mealType,
+                MobileMealItemType.Food,
+                FoodId,
+                _grams,
+                false));
+
+            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+        }
+        catch (ApiRequestException exception)
+        {
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            _error = "Der kunne ikke oprettes forbindelse til serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            _error = "Forespørgslen fik timeout.";
+        }
+        catch (Exception)
+        {
+            _error = "Fødevaren kunne ikke føjes til måltidet.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+
+    private static string FormatFiber(decimal? value) => value is decimal fiber ? $"{Format(fiber)} g" : "-";
+
+    private static string Format(decimal value)
+    {
+        return value.ToString("0.##", Danish);
+    }
+
+    private static string MealLabel(MobileMealType meal)
+    {
+        return meal switch
+        {
+            MobileMealType.Breakfast => "Morgenmad",
+            MobileMealType.Lunch => "Frokost",
+            MobileMealType.Dinner => "Aftensmad",
+            MobileMealType.Snack => "Snack",
+            _ => "måltid"
+        };
+    }
+}

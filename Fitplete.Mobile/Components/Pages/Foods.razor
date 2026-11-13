@@ -108,7 +108,7 @@
             </div>
 
             <div class="mb-3">
-                <label class="form-label" for="food-fiberper100g">Kostfibre (g)</label>
+                <label class="form-label" for="food-fiberper100g">Kostfibre (g, valgfrit)</label>
                 <InputNumber id="food-fiberper100g" class="form-control"
                              min="0"
                              step="0.001"
@@ -159,7 +159,7 @@
             @food.ProteinPer100g.ToString("0.###") g protein |
             @food.CarbohydratesPer100g.ToString("0.###") g kulhydrat |
             @food.FatPer100g.ToString("0.###") g fedt |
-            @food.FiberPer100g.ToString("0.###") g fibre
+            @(food.FiberPer100g is decimal fiber ? $"{fiber:0.###} g fibre" : "Kostfibre: -")
         </p>
 
         <div class="d-flex gap-2 flex-wrap">
@@ -216,7 +216,7 @@
                 <p>Protein: @_nutrition.Protein.ToString("0.##") g</p>
                 <p>Kulhydrat: @_nutrition.Carbohydrates.ToString("0.##") g</p>
                 <p>Fedt: @_nutrition.Fat.ToString("0.##") g</p>
-                <p>Kostfibre: @_nutrition.Fiber.ToString("0.##") g</p>
+                <p>Kostfibre: @(_nutrition.Fiber is decimal fiber ? $"{fiber:0.##} g" : "-")</p>
             </div>
         }
     </div>

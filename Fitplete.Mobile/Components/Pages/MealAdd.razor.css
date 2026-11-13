@@ -59,3 +59,29 @@
     font-size: 0.85rem;
     font-weight: 650;
 }
+
+.catalog-row-main {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.catalog-row-detail-link {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    border-radius: 8px;
+}
+
+.catalog-row-detail-link:focus-visible {
+    outline: 3px solid #901f46;
+    outline-offset: 3px;
+}
+
+.catalog-open-hint {
+    display: inline-block;
+    color: #901f46;
+    font-size: .75rem;
+    font-weight: 650;
+    margin-top: 6px;
+}

@@ -1,0 +1,114 @@
+@page "/training"
+@page "/cycle"
+@page "/habits"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject NavigationManager Navigation
+@inject ICalendarDataService CalendarData
+
+<PageTitle>@Title – Fitplete</PageTitle>
+
+<main class="module-day">
+    <h1>@Title</h1>
+    <time datetime="@_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@_date.ToString("dddd d. MMMM yyyy", Danish)</time>
+
+    @if (_loading)
+    {
+        <p class="module-day-card">Henter dagens registreringer ...</p>
+    }
+    else if (_error is not null)
+    {
+        <p class="module-day-card" role="alert">@_error</p>
+    }
+    else if (_entries.Count == 0)
+    {
+        <p class="module-day-card">@EmptyMessage</p>
+    }
+    else
+    {
+        <ul class="module-day-list">
+            @foreach (CalendarEntry entry in _entries)
+            {
+                <li class="module-day-card">
+                    <strong>@entry.Title</strong>
+                    @if (!string.IsNullOrWhiteSpace(entry.Details))
+                    {
+                        <p>@entry.Details</p>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private static readonly CultureInfo Danish = new("da-DK");
+    private DateOnly _date;
+    private CalendarArea _area;
+    private IReadOnlyList<CalendarEntry> _entries = [];
+    private bool _loading;
+    private string? _error;
+    private int _loadVersion;
+    private bool _disposed;
+
+    private string Title => _area switch
+    {
+        CalendarArea.Training => "Træninger",
+        CalendarArea.Cycle => "Cyklus",
+        _ => "Habits"
+    };
+
+    private string EmptyMessage => _area switch
+    {
+        CalendarArea.Training => "Ingen træning registreret på denne dag endnu.",
+        CalendarArea.Cycle => "Ingen cyklusregistreringer på denne dag endnu.",
+        _ => "Ingen vaner registreret på denne dag endnu."
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _area = new Uri(Navigation.Uri).AbsolutePath.TrimEnd('/').ToLowerInvariant() switch
+        {
+            "/training" => CalendarArea.Training,
+            "/cycle" => CalendarArea.Cycle,
+            _ => CalendarArea.Habits
+        };
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default
+                ? date : DateOnly.FromDateTime(DateTime.Today);
+        _loading = true;
+        _error = null;
+        _entries = [];
+        DateOnly selectedDate = _date;
+        CalendarArea area = _area;
+        try
+        {
+            IReadOnlyList<CalendarEntry> entries = await CalendarData.GetEntriesAsync(selectedDate, selectedDate);
+            if (!_disposed && version == _loadVersion)
+                _entries = entries.Where(entry => entry.Date == selectedDate && entry.Area == area).ToList();
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion)
+                _error = "Dagens registreringer kunne ikke indlæses.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+}

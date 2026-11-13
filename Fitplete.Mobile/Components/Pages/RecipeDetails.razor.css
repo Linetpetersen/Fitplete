@@ -1,0 +1,50 @@
+.recipe-details-page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 18px 18px 100px;
+    color: #382630;
+}
+
+.recipe-details-title { margin: 10px 0 22px; }
+.recipe-details-kicker { color: #901f46; font-weight: 700; font-size: .83rem; }
+.recipe-details-title h1 { margin: 8px 0; font-weight: 800; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.25; overflow-wrap: anywhere; }
+.recipe-details-title p { margin: 0; color: #826b77; font-size: .93rem; }
+.recipe-details-card { background: #fff; border: 1px solid #efdce3; border-radius: 20px; padding: 18px; margin-bottom: 15px; }
+.recipe-details-card h2 { margin: 0 0 15px; font-size: 1.06rem; font-weight: 800; }
+.recipe-details-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.recipe-details-section-head h2 { margin-bottom: 0; }
+.recipe-details-section-head span { color: #846b78; font-size: .84rem; text-align: right; }
+.recipe-details-energy { display: flex; align-items: baseline; gap: 7px; color: #901f46; padding: 18px 0; }
+.recipe-details-energy strong { font-size: 2.6rem; line-height: 1; font-weight: 800; }
+.recipe-details-energy span { font-weight: 650; }
+.recipe-details-nutrients { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.recipe-details-nutrients > div { display: flex; flex-direction: column; gap: 6px; background: #fff7f9; border-radius: 13px; padding: 12px; }
+.recipe-details-nutrients span { font-size: .83rem; color: #826b77; }
+.recipe-details-nutrients strong { font-size: 1rem; color: #382630; }
+.recipe-details-ingredients { padding: 0; margin: 16px 0 0; list-style: none; }
+.recipe-details-ingredients li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f0e1e6; }
+.recipe-details-ingredients li:last-child { border-bottom: none; padding-bottom: 0; }
+.recipe-details-ingredients li > div { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.recipe-details-ingredients li strong { font-size: .93rem; font-weight: 700; overflow-wrap: anywhere; }
+.recipe-details-ingredients li > div > span, .recipe-details-ingredient-energy { font-size: .84rem; color: #826b77; white-space: nowrap; }
+.recipe-details-total-energy { font-size: 1.6rem; font-weight: 800; color: #901f46; padding: 15px 0; }
+.recipe-details-total-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.recipe-details-total-grid > div { display: flex; flex-direction: column; gap: 6px; }
+.recipe-details-total-grid span { color: #826b77; font-size: .83rem; }
+.recipe-details-total-grid strong { font-size: .95rem; }
+.recipe-details-card label { display: block; font-weight: 650; font-size: .87rem; margin-bottom: 8px; }
+.recipe-details-portion-control { display: flex; align-items: center; gap: 10px; }
+.recipe-details-portion-control input { border: 1px solid #e6cbd5; border-radius: 12px; padding: 11px 13px; width: 100%; min-width: 0; font-size: 1rem; color: #382630; background: #fff; }
+.recipe-details-portion-control span { font-size: .85rem; color: #826b77; }
+.recipe-details-calculated { background: #fff7f9; border-radius: 14px; padding: 15px; margin-top: 15px; }
+.recipe-details-calculated-energy { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: #901f46; margin-bottom: 12px; }
+.recipe-details-calculated-energy strong { font-size: 1.3rem; }
+.recipe-details-calculated-energy span { font-size: .82rem; }
+.recipe-details-calculated-row { display: flex; justify-content: space-between; gap: 12px; font-size: .88rem; padding: 7px 0; border-top: 1px solid #ead7df; }
+.recipe-details-calculated-row span { color: #775e6b; }
+.recipe-details-validation { margin: 10px 0 0; color: #a22244; font-size: .87rem; }
+.recipe-details-add { width: 100%; padding: 15px; border: none; border-radius: 13px; background: #901f46; color: #fff; font-weight: 800; }
+.recipe-details-add:disabled { opacity: .55; }
+.recipe-details-edit { display: block; text-align: center; padding: 15px; color: #901f46; font-weight: 700; }
+.recipe-details-muted { color: #826b77; }
+.recipe-details-text-link { color: #901f46; font-weight: 650; }

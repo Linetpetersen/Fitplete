@@ -35,22 +35,12 @@ public sealed class NutritionCalendarDataService : ICalendarDataService
             entries.Add(new CalendarEntry(
                 meal.Date,
                 CalendarArea.Nutrition,
-                $"{MealLabel(meal.MealType)}: {meal.NameSnapshot}",
-                $"{amount} {amountUnit} · {calories} kcal"));
+                meal.NameSnapshot,
+                $"{amount} {amountUnit} · {calories} kcal",
+                meal.Nutrition.Calories));
         }
 
         return entries;
     }
 
-    private static string MealLabel(MobileMealType type)
-    {
-        return type switch
-        {
-            MobileMealType.Breakfast => "Morgenmad",
-            MobileMealType.Lunch => "Frokost",
-            MobileMealType.Dinner => "Aftensmad",
-            MobileMealType.Snack => "Snack",
-            _ => "Måltid"
-        };
-    }
 }

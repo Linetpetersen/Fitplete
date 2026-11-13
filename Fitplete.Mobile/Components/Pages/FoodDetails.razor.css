@@ -1,0 +1,39 @@
+.food-details-page {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 18px 18px 100px;
+    color: #382630;
+}
+
+.food-details-title { margin: 10px 0 22px; }
+.food-details-kicker { color: #901f46; font-weight: 700; font-size: .83rem; }
+.food-details-title h1 { margin: 8px 0 8px; font-weight: 800; font-size: clamp(1.45rem, 5vw, 2rem); line-height: 1.25; }
+.food-details-brand { margin: 0; color: #826b77; font-size: .95rem; }
+.food-details-card { background: #fff; border: 1px solid #efdce3; border-radius: 20px; padding: 18px; margin-bottom: 15px; }
+.food-details-card h2 { margin: 0 0 15px; font-size: 1.06rem; font-weight: 800; }
+.food-details-section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.food-details-section-head h2 { margin-bottom: 0; }
+.food-details-section-head span { color: #846b78; font-size: .84rem; }
+.food-details-energy { display: flex; align-items: baseline; gap: 7px; color: #901f46; padding: 18px 0; }
+.food-details-energy strong { font-size: 2.6rem; line-height: 1; font-weight: 800; }
+.food-details-energy span { font-weight: 650; }
+.food-details-nutrients { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.food-details-nutrients > div { display: flex; flex-direction: column; gap: 6px; background: #fff7f9; border-radius: 13px; padding: 12px; }
+.food-details-nutrients span { font-size: .83rem; color: #826b77; }
+.food-details-nutrients strong { font-size: 1rem; color: #382630; }
+.food-details-card label { display: block; font-weight: 650; font-size: .87rem; margin-bottom: 8px; }
+.food-details-gram-control { display: flex; align-items: center; gap: 10px; }
+.food-details-gram-control input { border: 1px solid #e6cbd5; border-radius: 12px; padding: 11px 13px; width: 100%; min-width: 0; font-size: 1rem; color: #382630; background: white; }
+.food-details-gram-control span { color: #826b77; }
+.food-details-calculated { background: #fff7f9; border-radius: 14px; padding: 15px; margin-top: 15px; }
+.food-details-calculated-energy { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; color: #901f46; margin-bottom: 12px; }
+.food-details-calculated-energy strong { font-size: 1.3rem; }
+.food-details-calculated-energy span { font-size: .82rem; }
+.food-details-calculated-row { display: flex; justify-content: space-between; gap: 12px; font-size: .88rem; padding: 7px 0; border-top: 1px solid #ead7df; }
+.food-details-calculated-row span { color: #775e6b; }
+.food-details-validation { margin: 10px 0 0; color: #a22244; font-size: .87rem; }
+.food-details-add { width: 100%; padding: 15px; border: none; border-radius: 13px; background: #901f46; color: white; font-weight: 800; }
+.food-details-add:disabled { opacity: .55; }
+.food-details-edit { display: block; text-align: center; padding: 15px; color: #901f46; font-weight: 700; }
+.food-details-muted { color: #826b77; }
+.food-details-text-link { color: #901f46; font-weight: 650; }

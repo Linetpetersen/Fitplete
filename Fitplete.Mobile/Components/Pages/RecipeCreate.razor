@@ -131,17 +131,21 @@
                                 <strong>Hele opskriften</strong>
                                 <p>@TotalCalories.ToString("0.#") kcal</p>
                                 <small>Protein @TotalProtein.ToString("0.#") g · Kulhydrat @TotalCarbs.ToString("0.#") g</small>
-                                <small>Fedt @TotalFat.ToString("0.#") g · Fibre @TotalFiber.ToString("0.#") g</small>
+                                <small>Fedt @TotalFat.ToString("0.#") g · Fibre @FormatFiber(TotalFiber)</small>
                             </div>
                             <div>
                                 <strong>Pr. portion</strong>
                                 <p>@((TotalCalories / Math.Max(1, _form.Portions)).ToString("0.#")) kcal</p>
                                 <small>Protein @((TotalProtein / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
                                 <small>Kulhydrat @((TotalCarbs / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
-                                <small>Fedt @((TotalFat / Math.Max(1, _form.Portions)).ToString("0.#")) g · Fibre @((TotalFiber / Math.Max(1, _form.Portions)).ToString("0.#")) g</small>
+                                <small>Fedt @((TotalFat / Math.Max(1, _form.Portions)).ToString("0.#")) g · Fibre @FormatFiber(TotalFiber / Math.Max(1, _form.Portions))</small>
                             </div>
                         </div>
-                        <p class="recipe-create-muted">Nye ingrediensers næringsværdier gemmes sammen med opskriften.</p>
+                        @if (_ingredients.Any(x => !x.FiberPer100g.HasValue))
+                    {
+                        <p class="recipe-create-muted">Kostfibre er summeret fra de oplyste værdier. Varer uden fibertal bidrager med 0 g.</p>
+                    }
+                    <p class="recipe-create-muted">Nye ingrediensers næringsværdier gemmes sammen med opskriften.</p>
                     </section>
                 }
 
@@ -181,7 +185,7 @@
         public decimal ProteinPer100g { get; set; }
         public decimal CarbohydratesPer100g { get; set; }
         public decimal FatPer100g { get; set; }
-        public decimal FiberPer100g { get; set; }
+        public decimal? FiberPer100g { get; set; }
     }
 
     private readonly Dictionary<Guid, RecipeIngredientItem> _storedIngredients = [];
@@ -231,11 +235,13 @@
         }
     }
 
+    private static string FormatFiber(decimal? value) => value is decimal fiber ? $"{fiber:0.#} g" : "-";
+
     private decimal TotalCalories => _ingredients.Sum(x => x.CaloriesPer100g * x.Grams / 100m);
     private decimal TotalProtein => _ingredients.Sum(x => x.ProteinPer100g * x.Grams / 100m);
     private decimal TotalCarbs => _ingredients.Sum(x => x.CarbohydratesPer100g * x.Grams / 100m);
     private decimal TotalFat => _ingredients.Sum(x => x.FatPer100g * x.Grams / 100m);
-    private decimal TotalFiber => _ingredients.Sum(x => x.FiberPer100g * x.Grams / 100m);
+    private decimal TotalFiber => _ingredients.Sum(x => (x.FiberPer100g ?? 0m) * x.Grams / 100m);
 
     protected override async Task OnParametersSetAsync()
     {

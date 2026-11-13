@@ -10,7 +10,7 @@ public sealed class Food
     public decimal ProteinPer100g { get; private set; }
     public decimal CarbohydratesPer100g { get; private set; }
     public decimal FatPer100g { get; private set; }
-    public decimal FiberPer100g { get; private set; }
+    public decimal? FiberPer100g { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
 
     private Food()
@@ -23,7 +23,7 @@ public sealed class Food
         decimal proteinPer100g,
         decimal carbohydratesPer100g,
         decimal fatPer100g,
-        decimal fiberPer100g,
+        decimal? fiberPer100g,
         Guid? createdByUserId = null,
         string? brand = null)
     {
@@ -51,7 +51,7 @@ public sealed class Food
         decimal proteinPer100g,
         decimal carbohydratesPer100g,
         decimal fatPer100g,
-        decimal fiberPer100g)
+        decimal? fiberPer100g)
     {
         Update(
             name,
@@ -69,7 +69,7 @@ public sealed class Food
         decimal proteinPer100g,
         decimal carbohydratesPer100g,
         decimal fatPer100g,
-        decimal fiberPer100g,
+        decimal? fiberPer100g,
         string? brand)
     {
         if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 150)
@@ -132,7 +132,7 @@ public sealed class Food
             ProteinPer100g * factor,
             CarbohydratesPer100g * factor,
             FatPer100g * factor,
-            FiberPer100g * factor);
+            (FiberPer100g ?? 0m) * factor);
     }
 
     public string GetDisplayName() => Brand is null ? Name : $"{Name} · {Brand}";

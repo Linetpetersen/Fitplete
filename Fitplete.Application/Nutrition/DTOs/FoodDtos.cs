@@ -6,7 +6,7 @@ public sealed record CreateFoodRequest(
     decimal ProteinPer100g,
     decimal CarbohydratesPer100g,
     decimal FatPer100g,
-    decimal FiberPer100g,
+    decimal? FiberPer100g,
     string? Brand = null);
 
 public sealed record UpdateFoodRequest(
@@ -15,7 +15,7 @@ public sealed record UpdateFoodRequest(
     decimal ProteinPer100g,
     decimal CarbohydratesPer100g,
     decimal FatPer100g,
-    decimal FiberPer100g,
+    decimal? FiberPer100g,
     string? Brand = null);
 
 public sealed record FoodResponse(
@@ -25,6 +25,6 @@ public sealed record FoodResponse(
     decimal ProteinPer100g,
     decimal CarbohydratesPer100g,
     decimal FatPer100g,
-    decimal FiberPer100g,
+    decimal? FiberPer100g,
     Guid? CreatedByUserId,
     string? Brand = null);

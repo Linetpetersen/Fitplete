@@ -1,0 +1,351 @@
+@page "/recipes/details/{RecipeId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using System.Net
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject RecipeApiService Recipes
+@inject MealApiService Meals
+@inject AccountApiService Accounts
+@inject NavigationManager Navigation
+
+<PageTitle>@(_recipe is null ? "Opskrift" : _recipe.Name) – Fitplete</PageTitle>
+
+<main class="recipe-details-page">
+    @if (_loading)
+    {
+        <p class="recipe-details-muted">Henter opskrift ...</p>
+    }
+    else if (_recipe is null)
+    {
+        <section class="recipe-details-card">
+            <h1>Opskrift ikke fundet</h1>
+            <p class="recipe-details-muted">@(_error ?? "Opskriften findes ikke længere i kataloget.")</p>
+            <a class="recipe-details-text-link" href="@ReturnDestination">Tilbage til madfinderen</a>
+        </section>
+    }
+    else
+    {
+        <div class="recipe-details-title">
+            <span class="recipe-details-kicker">Opskrift</span>
+            <h1>@_recipe.Name</h1>
+            <p>@_recipe.Portions @(_recipe.Portions == 1 ? "portion" : "portioner") · @FormatAmount(TotalIngredientGrams) g ingredienser i alt</p>
+        </div>
+
+        <section class="recipe-details-card" aria-label="Næringsindhold pr. portion">
+            <div class="recipe-details-section-head">
+                <h2>Næringsindhold</h2>
+                <span>Pr. portion</span>
+            </div>
+            <div class="recipe-details-energy">
+                <strong>@Format(_recipe.PerPortionNutrition.Calories)</strong>
+                <span>kcal</span>
+            </div>
+            <div class="recipe-details-nutrients">
+                <div><span>Protein</span><strong>@Format(_recipe.PerPortionNutrition.Protein) g</strong></div>
+                <div><span>Kulhydrat</span><strong>@Format(_recipe.PerPortionNutrition.Carbohydrates) g</strong></div>
+                <div><span>Fedt</span><strong>@Format(_recipe.PerPortionNutrition.Fat) g</strong></div>
+                <div><span>Kostfibre</span><strong>@Format(_recipe.PerPortionNutrition.Fiber) g</strong></div>
+            </div>
+        </section>
+
+        <section class="recipe-details-card" aria-label="Opskriftens ingredienser">
+            <div class="recipe-details-section-head">
+                <h2>Ingredienser</h2>
+                <span>@_recipe.Ingredients.Count stk.</span>
+            </div>
+            <ul class="recipe-details-ingredients">
+                @foreach (RecipeIngredientItem ingredient in _recipe.Ingredients)
+                {
+                    <li @key="ingredient.FoodId">
+                        <div>
+                            <strong>@ingredient.FoodNameSnapshot</strong>
+                            <span>@FormatAmount(ingredient.Grams) g</span>
+                        </div>
+                        <span class="recipe-details-ingredient-energy">@Format(ingredient.Nutrition.Calories) kcal</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <section class="recipe-details-card" aria-label="Næringsindhold for hele opskriften">
+            <div class="recipe-details-section-head">
+                <h2>Hele opskriften</h2>
+                <span>@_recipe.Portions portioner</span>
+            </div>
+            <div class="recipe-details-total-energy">@Format(_recipe.TotalNutrition.Calories) kcal</div>
+            <div class="recipe-details-total-grid">
+                <div><span>Protein</span><strong>@Format(_recipe.TotalNutrition.Protein) g</strong></div>
+                <div><span>Kulhydrat</span><strong>@Format(_recipe.TotalNutrition.Carbohydrates) g</strong></div>
+                <div><span>Fedt</span><strong>@Format(_recipe.TotalNutrition.Fat) g</strong></div>
+                <div><span>Kostfibre</span><strong>@Format(_recipe.TotalNutrition.Fiber) g</strong></div>
+            </div>
+        </section>
+
+        <section class="recipe-details-card" aria-label="Beregn og tilføj portioner">
+            <h2>Beregn portioner</h2>
+            <label for="recipe-details-servings">Antal portioner</label>
+            <div class="recipe-details-portion-control">
+                <input id="recipe-details-servings" type="number" min="0.001" max="1000" step="0.001"
+                       inputmode="decimal" disabled="@_saving" @bind="_servingsText" @bind:event="oninput" />
+                <span>portioner</span>
+            </div>
+            @if (IsValidServings)
+            {
+                <div class="recipe-details-calculated">
+                    <div class="recipe-details-calculated-energy">
+                        <strong>@Format(_recipe.PerPortionNutrition.Calories * _servings) kcal</strong>
+                        <span>for @FormatAmount(_servings) portioner</span>
+                    </div>
+                    <div class="recipe-details-calculated-row"><span>Protein</span><strong>@Format(_recipe.PerPortionNutrition.Protein * _servings) g</strong></div>
+                    <div class="recipe-details-calculated-row"><span>Kulhydrat</span><strong>@Format(_recipe.PerPortionNutrition.Carbohydrates * _servings) g</strong></div>
+                    <div class="recipe-details-calculated-row"><span>Fedt</span><strong>@Format(_recipe.PerPortionNutrition.Fat * _servings) g</strong></div>
+                    <div class="recipe-details-calculated-row"><span>Kostfibre</span><strong>@Format(_recipe.PerPortionNutrition.Fiber * _servings) g</strong></div>
+                </div>
+            }
+            else
+            {
+                <p class="recipe-details-validation" role="alert">Vælg over 0 og højst 1.000 portioner med maksimalt tre decimaler.</p>
+            }
+        </section>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <p class="alert alert-danger" role="alert">@_error</p>
+        }
+
+        <button type="button" class="recipe-details-add" disabled="@(_saving || !IsValidServings)" @onclick="AddToMealAsync">
+            @(_saving ? "Tilføjer ..." : $"Tilføj til {MealLabel(_mealType)}")
+        </button>
+
+        @if (IsOwner)
+        {
+            <a class="recipe-details-edit" href="@EditUrl">Rediger opskrift</a>
+        }
+    }
+</main>
+
+@code {
+    [Parameter]
+    public Guid RecipeId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? DateParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "mealType")]
+    public int? MealTypeParameter { get; set; }
+
+    [SupplyParameterFromQuery(Name = "returnUrl")]
+    public string? ReturnUrl { get; set; }
+
+    private static readonly CultureInfo Danish = new("da-DK");
+    private RecipeItem? _recipe;
+    private string _servingsText = "1";
+    private decimal _servings => decimal.TryParse(_servingsText,
+        NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture,
+        out decimal amount) ? amount : 0m;
+    private int _loadVersion;
+    private bool _disposed;
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private MobileMealType _mealType = MobileMealType.Breakfast;
+    private bool _loading = true;
+    private bool _saving;
+    private string? _error;
+
+    private bool IsOwner
+    {
+        get
+        {
+            return _recipe is not null &&
+                   Accounts.CurrentUser is not null &&
+                   _recipe.CreatedByUserId == Accounts.CurrentUser.Id;
+        }
+    }
+
+    private bool IsValidServings
+    {
+        get
+        {
+            return _servings > 0m && _servings <= 1000m &&
+                   decimal.Round(_servings, 3) == _servings;
+        }
+    }
+
+    private decimal TotalIngredientGrams
+    {
+        get
+        {
+            return _recipe?.Ingredients.Sum(x => x.Grams) ?? 0m;
+        }
+    }
+
+    private string ReturnDestination
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(ReturnUrl) &&
+                (ReturnUrl.Equals("/meals/add", StringComparison.OrdinalIgnoreCase) ||
+                 ReturnUrl.StartsWith("/meals/add?", StringComparison.OrdinalIgnoreCase)))
+            {
+                return ReturnUrl;
+            }
+
+            string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return $"/meals/add?date={date}&mealType={(int)_mealType}&tab=my-recipes";
+        }
+    }
+
+    private string EditUrl
+    {
+        get
+        {
+            string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            string context = $"date={date}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(ReturnDestination)}";
+            return $"/recipes/edit/{RecipeId}?{context}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _error = null;
+        _recipe = null;
+        _date = DateOnly.FromDateTime(DateTime.Today);
+        _mealType = MobileMealType.Breakfast;
+        _loading = true;
+        _servingsText = "1";
+
+        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default)
+        {
+            _date = date;
+        }
+
+        if (MealTypeParameter.HasValue &&
+            Enum.IsDefined(typeof(MobileMealType), MealTypeParameter.Value))
+        {
+            _mealType = (MobileMealType)MealTypeParameter.Value;
+        }
+
+        try
+        {
+            RecipeItem found = await Recipes.GetByIdAsync(RecipeId);
+            if (!_disposed && version == _loadVersion) _recipe = found;
+        }
+        catch (ApiRequestException exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.StatusCode == HttpStatusCode.NotFound
+                ? "Opskriften findes ikke længere i kataloget."
+                : exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Der kunne ikke oprettes forbindelse til serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Forespørgslen fik timeout.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Opskriften kunne ikke indlæses.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task AddToMealAsync()
+    {
+        if (_saving || _recipe is null || !IsValidServings)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        string destination = ReturnDestination;
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            await Meals.CreateAsync(new CreateMobileMealRequest(
+                _date,
+                _mealType,
+                MobileMealItemType.Recipe,
+                RecipeId,
+                _servings,
+                false));
+
+            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+        }
+        catch (ApiRequestException exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            if (exception.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                Navigation.NavigateTo("/login");
+                return;
+            }
+
+            _error = exception.Message;
+        }
+        catch (HttpRequestException)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Der kunne ikke oprettes forbindelse til serveren.";
+        }
+        catch (TaskCanceledException)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Forespørgslen fik timeout.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Opskriften kunne ikke føjes til måltidet.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+
+    private static string FormatAmount(decimal value) => value.ToString("0.###", Danish);
+
+    private static string Format(decimal value)
+    {
+        return value.ToString("0.##", Danish);
+    }
+
+    private static string MealLabel(MobileMealType meal)
+    {
+        return meal switch
+        {
+            MobileMealType.Breakfast => "Morgenmad",
+            MobileMealType.Lunch => "Frokost",
+            MobileMealType.Dinner => "Aftensmad",
+            MobileMealType.Snack => "Snack",
+            _ => "måltid"
+        };
+    }
+}

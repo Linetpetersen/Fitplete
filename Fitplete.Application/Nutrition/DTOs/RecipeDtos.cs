@@ -25,7 +25,7 @@ public sealed record RecipeIngredientResponse(
     decimal ProteinPer100gSnapshot,
     decimal CarbohydratesPer100gSnapshot,
     decimal FatPer100gSnapshot,
-    decimal FiberPer100gSnapshot,
+    decimal? FiberPer100gSnapshot,
     NutritionValues Nutrition);
 
 public sealed record RecipeResponse(

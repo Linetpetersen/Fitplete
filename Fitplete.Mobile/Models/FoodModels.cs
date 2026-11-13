@@ -13,7 +13,7 @@ public sealed class FoodItem
     public decimal ProteinPer100g { get; set; }
     public decimal CarbohydratesPer100g { get; set; }
     public decimal FatPer100g { get; set; }
-    public decimal FiberPer100g { get; set; }
+    public decimal? FiberPer100g { get; set; }
 
     public Guid? CreatedByUserId { get; set; }
 }
@@ -40,7 +40,7 @@ public sealed class FoodForm
     public decimal FatPer100g { get; set; }
 
     [System.ComponentModel.DataAnnotations.RangeAttribute(typeof(decimal), "0", "999999.999", ParseLimitsInInvariantCulture = true, ErrorMessage = "Værdien skal være mellem 0 og 999999,999.")]
-    public decimal FiberPer100g { get; set; }
+    public decimal? FiberPer100g { get; set; }
 }
 
 public sealed class NutritionResult

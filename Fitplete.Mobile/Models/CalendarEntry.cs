@@ -4,11 +4,13 @@ public enum CalendarArea
 {
     Nutrition,
     Training,
-    Cycle
+    Cycle,
+    Habits
 }
 
 public sealed record CalendarEntry(
     DateOnly Date,
     CalendarArea Area,
     string Title,
-    string? Details = null);
+    string? Details = null,
+    decimal? Calories = null);

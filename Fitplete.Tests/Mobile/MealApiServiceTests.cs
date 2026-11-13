@@ -42,9 +42,33 @@ public sealed class MealApiServiceTests
             var entries = await new NutritionCalendarDataService(harness.Meals).GetEntriesAsync(date, date.AddDays(1));
 
             Assert.That(entries.Single(), Is.EqualTo(new CalendarEntry(date, CalendarArea.Nutrition,
-                "Aftensmad: Grød", "1,5 portioner · 277,5 kcal")));
+                "Grød", "1,5 portioner · 277,5 kcal", 277.5m)));
         }
         finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [Test]
+    public async Task Calendar_PreservesAllMealTypesAndHistoricalStatusesForDayTotal()
+    {
+        DateOnly date = new(2026, 11, 20);
+        MealEntryItem[] meals = Enum.GetValues<MobileMealType>()
+            .SelectMany(type => new[] { false, true }.Select(consumed => new MealEntryItem
+            {
+                Date = date, MealType = type, IsConsumed = consumed,
+                NameSnapshot = "Gemte næringsværdier", Amount = 100m,
+                Nutrition = new MealNutritionValues { Calories = 293.125m }
+            })).ToArray();
+        using var harness = new Harness(_ => Task.FromResult(Json(meals)));
+        await harness.Account.LoginAsync(new LoginRequest());
+
+        var entries = await new NutritionCalendarDataService(harness.Meals).GetEntriesAsync(date, date);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(entries, Has.Count.EqualTo(8));
+            Assert.That(entries.Sum(entry => entry.Calories ?? 0m), Is.EqualTo(2345m));
+            Assert.That(entries.All(entry => entry.Title == "Gemte næringsværdier"), Is.True);
+        });
     }
 
     [Test]

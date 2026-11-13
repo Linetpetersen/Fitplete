@@ -12,7 +12,7 @@ public sealed class RecipeIngredient
     public decimal ProteinPer100g { get; private set; }
     public decimal CarbohydratesPer100g { get; private set; }
     public decimal FatPer100g { get; private set; }
-    public decimal FiberPer100g { get; private set; }
+    public decimal? FiberPer100g { get; private set; }
 
     private RecipeIngredient()
     {
@@ -65,6 +65,6 @@ public sealed class RecipeIngredient
             ProteinPer100g * factor,
             CarbohydratesPer100g * factor,
             FatPer100g * factor,
-            FiberPer100g * factor);
+            (FiberPer100g ?? 0m) * factor);
     }
 }

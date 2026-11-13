@@ -17,7 +17,7 @@
         <span class="finder-top-spacer" aria-hidden="true"></span>
         <div>
             <label for="meal-select">Tilføj til</label>
-            <select id="meal-select" class="meal-select" disabled="@_saving" @bind="_mealType">
+            <select id="meal-select" class="meal-select" disabled="@_saving" @bind="_mealType" @bind:after="SyncFinderUrl">
                 @foreach (MobileMealType type in Enum.GetValues<MobileMealType>())
                 {
                     <option value="@type">@MealLabel(type)</option>
@@ -96,10 +96,22 @@
                 @foreach (MealCatalogItem row in _searchRows)
                 {
                     <div class="catalog-row" @key="(row.ItemType, row.Id)">
-                        <div>
-                            <strong>@row.Name</strong>
-                            <p>@RowDetail(row)</p>
-                        </div>
+                        @if (row.ItemType == MobileMealItemType.Food)
+                        {
+                            <a class="catalog-row-main catalog-row-detail-link" href="@FoodDetailsUrl(row)" aria-label="Se næringsindhold for @row.DisplayName">
+                                <strong>@row.Name</strong>
+                                <p>@RowDetail(row)</p>
+                                <span class="catalog-open-hint">Se næringsindhold ›</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <a class="catalog-row-main catalog-row-detail-link" href="@RecipeDetailsUrl(row)" aria-label="Se opskriften @row.DisplayName">
+                                <strong>@row.Name</strong>
+                                <p>@RowDetail(row)</p>
+                                <span class="catalog-open-hint">Se opskrift ›</span>
+                            </a>
+                        }
                         <button type="button" class="plus-button" aria-label="Tilføj @row.Name" @onclick="() => SelectRow(row)">+</button>
                     </div>
                 }
@@ -135,10 +147,22 @@
                 @foreach (MealCatalogItem row in VisibleRows)
                 {
                     <div class="catalog-row" @key="(row.ItemType, row.Id)">
-                        <div>
-                            <strong>@row.Name</strong>
-                            <p>@RowDetail(row)</p>
-                        </div>
+                        @if (row.ItemType == MobileMealItemType.Food)
+                        {
+                            <a class="catalog-row-main catalog-row-detail-link" href="@FoodDetailsUrl(row)" aria-label="Se næringsindhold for @row.DisplayName">
+                                <strong>@row.Name</strong>
+                                <p>@RowDetail(row)</p>
+                                <span class="catalog-open-hint">Se næringsindhold ›</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <a class="catalog-row-main catalog-row-detail-link" href="@RecipeDetailsUrl(row)" aria-label="Se opskriften @row.DisplayName">
+                                <strong>@row.Name</strong>
+                                <p>@RowDetail(row)</p>
+                                <span class="catalog-open-hint">Se opskrift ›</span>
+                            </a>
+                        }
                         <div class="catalog-row-actions">
                             @if (_tab == FinderTab.MyFood && row.ItemType == MobileMealItemType.Food)
                             {
@@ -206,6 +230,9 @@
     [SupplyParameterFromQuery(Name = "tab")]
     public string? TabParameter { get; set; }
 
+    [SupplyParameterFromQuery(Name = "q")]
+    public string? SearchParameter { get; set; }
+
     private enum FinderTab
     {
         Recent,
@@ -218,6 +245,24 @@
     private string FoodEditorContext => $"date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(FoodReturnUrl)}";
     private string FoodEditorUrl => $"/foods/create?{FoodEditorContext}";
     private string EditFoodUrl(MealCatalogItem row) => $"/foods/edit/{row.Id}?{FoodEditorContext}";
+    private string FoodDetailsUrl(MealCatalogItem row) => DetailsUrl("foods", row);
+    private string RecipeDetailsUrl(MealCatalogItem row) => DetailsUrl("recipes", row);
+
+    private string DetailsUrl(string category, MealCatalogItem row)
+    {
+        string date = _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        string tab = _tab switch
+        {
+            FinderTab.MyFood => "my-foods",
+            FinderTab.MyRecipes => "my-recipes",
+            _ => "recent"
+        };
+        string destination = $"/meals/add?date={date}&mealType={(int)_mealType}&tab={tab}";
+        if (_search.Trim().Length >= 2)
+            destination += $"&q={Uri.EscapeDataString(_search.Trim())}";
+
+        return $"/{category}/details/{row.Id}?date={date}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(destination)}";
+    }
     private string RecipeReturnUrl => $"/meals/add?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&tab=my-recipes";
     private string RecipeEditorContext => $"date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&returnUrl={Uri.EscapeDataString(RecipeReturnUrl)}";
     private string RecipeEditorUrl => $"/recipes/create?{RecipeEditorContext}";
@@ -277,31 +322,54 @@
         }
     }
 
-    protected override async Task OnInitializedAsync()
+    private Task? _initialListsTask;
+    private string? _parameterKey;
+    private int _parameterVersion;
+
+    protected override async Task OnParametersSetAsync()
     {
-        if (DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out DateOnly date))
+        string key = $"{DateParameter}|{MealTypeParameter}|{TabParameter}|{SearchParameter}";
+        if (_parameterKey == key) return;
+        _parameterKey = key;
+        int version = ++_parameterVersion;
+
+        DateOnly date = DateOnly.TryParseExact(DateParameter, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly parsedDate) && parsedDate != default
+                ? parsedDate : DateOnly.FromDateTime(DateTime.Today);
+        MobileMealType meal = MealTypeParameter.HasValue && Enum.IsDefined(typeof(MobileMealType), MealTypeParameter.Value)
+            ? (MobileMealType)MealTypeParameter.Value : MobileMealType.Breakfast;
+        FinderTab tab = TabParameter?.ToLowerInvariant() switch
         {
-            _date = date;
+            "my-foods" => FinderTab.MyFood,
+            "my-recipes" => FinderTab.MyRecipes,
+            _ => FinderTab.Recent
+        };
+        string search = SearchParameter ?? string.Empty;
+        bool searchChanged = search != _search;
+        if (date != _date || tab != _tab || searchChanged) _selected = null;
+        _date = date;
+        _mealType = meal;
+        _tab = tab;
+        _search = search;
+        _error = null;
+        if (searchChanged)
+        {
+            ++_searchVersion;
+            _searchRows = [];
+            _searching = false;
         }
 
-        if (MealTypeParameter.HasValue &&
-            Enum.IsDefined(typeof(MobileMealType), MealTypeParameter.Value))
-        {
-            _mealType = (MobileMealType)MealTypeParameter.Value;
-        }
+        _initialListsTask ??= LoadInitialListsAsync();
+        await _initialListsTask;
+        if (_disposed || version != _parameterVersion) return;
+        if (_tab == FinderTab.MyRecipes && !_recipesLoaded) await ChangeTabAsync(FinderTab.MyRecipes);
+        if (_disposed || version != _parameterVersion) return;
+        if (_search.Trim().Length >= 2 && !_searching && (searchChanged || _searchRows.Count == 0))
+            await OnSearchChangedAsync();
+    }
 
-        if (string.Equals(TabParameter, "my-foods", StringComparison.OrdinalIgnoreCase))
-        {
-            _tab = FinderTab.MyFood;
-        }
-
-        if (string.Equals(TabParameter, "my-recipes", StringComparison.OrdinalIgnoreCase))
-        {
-            _tab = FinderTab.MyRecipes;
-        }
-
-
+    private async Task LoadInitialListsAsync()
+    {
         try
         {
             Task<IReadOnlyList<MealCatalogItem>> recentTask = Catalog.GetRecentAsync(PageSize);
@@ -321,11 +389,21 @@
         {
             _loading = false;
         }
+    }
 
-        if (_tab == FinderTab.MyRecipes)
+    private void SyncFinderUrl()
+    {
+        if (_disposed) return;
+        string tab = _tab switch
         {
-            await ChangeTabAsync(FinderTab.MyRecipes);
-        }
+            FinderTab.MyFood => "my-foods",
+            FinderTab.MyRecipes => "my-recipes",
+            _ => "recent"
+        };
+        string target = $"/meals/add?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}&mealType={(int)_mealType}&tab={tab}";
+        if (!string.IsNullOrWhiteSpace(_search)) target += $"&q={Uri.EscapeDataString(_search.Trim())}";
+        if (Navigation.ToAbsoluteUri(target).AbsoluteUri != Navigation.Uri)
+            Navigation.NavigateTo(target, replace: true);
     }
 
     private async Task ChangeTabAsync(FinderTab tab)
@@ -334,6 +412,7 @@
         _tab = tab;
         _selected = null;
         _error = null;
+        SyncFinderUrl();
 
         if (tab == FinderTab.MyRecipes && !_recipesLoaded && !_loadingRecipes)
         {
@@ -419,10 +498,12 @@
         if (term.Length < 2)
         {
             _searching = false;
+            SyncFinderUrl();
             return;
         }
 
         _searching = true;
+        SyncFinderUrl();
 
         try
         {

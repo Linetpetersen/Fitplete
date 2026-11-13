@@ -124,7 +124,7 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                         .HasPrecision(9, 3)
                         .HasColumnType("decimal(9,3)");
 
-                    b.Property<decimal>("FiberPer100g")
+                    b.Property<decimal?>("FiberPer100g")
                         .HasPrecision(9, 3)
                         .HasColumnType("decimal(9,3)");
 
@@ -297,7 +297,7 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(9,3)")
                         .HasColumnName("FatPer100gSnapshot");
 
-                    b.Property<decimal>("FiberPer100g")
+                    b.Property<decimal?>("FiberPer100g")
                         .HasPrecision(9, 3)
                         .HasColumnType("decimal(9,3)")
                         .HasColumnName("FiberPer100gSnapshot");

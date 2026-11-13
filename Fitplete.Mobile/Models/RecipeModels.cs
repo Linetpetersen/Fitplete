@@ -32,7 +32,7 @@ public sealed class RecipeIngredientItem
     public decimal ProteinPer100gSnapshot { get; set; }
     public decimal CarbohydratesPer100gSnapshot { get; set; }
     public decimal FatPer100gSnapshot { get; set; }
-    public decimal FiberPer100gSnapshot { get; set; }
+    public decimal? FiberPer100gSnapshot { get; set; }
     public RecipeNutritionValues Nutrition { get; set; } = new();
 }
 

@@ -1,0 +1,19 @@
+.module-day {
+    max-width: 620px;
+    margin: 0 auto;
+    padding: 18px 20px 48px;
+    color: var(--fitplete-text, #32252B);
+}
+
+.module-day h1 { margin: 0 0 8px; font-size: 26px; font-weight: 800; }
+.module-day time { display: block; margin-bottom: 22px; color: var(--fitplete-muted, #6F5B63); }
+.module-day-list { padding: 0; list-style: none; }
+.module-day-card {
+    padding: 18px;
+    margin: 0 0 14px;
+    border: 1px solid var(--fitplete-border, #EBD7DE);
+    border-radius: 18px;
+    background: #fff;
+    overflow-wrap: anywhere;
+}
+.module-day-card p { margin: 8px 0 0; color: var(--fitplete-muted, #6F5B63); }
