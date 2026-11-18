@@ -46,6 +46,10 @@
                 </svg>
                 <span>Tilbage</span>
             </a>
+            @if (ShowTrainingProfile)
+            {
+                <a class="fitplete-back-link fitplete-training-profile-link" href="@TrainingProfileUrl">Min træningsprofil</a>
+            }
             @if (ShowNutritionShortcuts)
             {
                 <div class="fitplete-quick-links">
@@ -150,6 +154,9 @@
         }
     }
 
+    private bool ShowTrainingProfile => CurrentPath.StartsWith("/training", StringComparison.OrdinalIgnoreCase) && CurrentPath != "/training/profile";
+    private string TrainingProfileUrl => DateFromQuery is string date ? $"/training/profile?date={date}" : "/training/profile";
+
     private string MyFoodsUrl => BuildFinderShortcut("my-foods");
 
     private string MyRecipesUrl => BuildFinderShortcut("my-recipes");
@@ -197,6 +204,46 @@
             if (CurrentPath == "/meals/add" || CurrentPath == "/nutrition/goals")
             {
                 return $"/meals{query}";
+            }
+
+            if (CurrentPath.StartsWith("/training/history/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/training/profile{query}";
+            }
+
+            if (CurrentPath == "/training/profile")
+            {
+                return $"/training{query}";
+            }
+
+            if (CurrentPath == "/training/history")
+            {
+                return $"/training{query}";
+            }
+
+            if (CurrentPath.StartsWith("/training/active/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/training{query}";
+            }
+
+            if (CurrentPath.StartsWith("/training/workouts/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/training{query}";
+            }
+
+            if (CurrentPath == "/training/exercises")
+            {
+                return $"/training/profile{query}";
+            }
+
+            if (CurrentPath == "/training/workouts")
+            {
+                return $"/training{query}";
+            }
+
+            if (CurrentPath.StartsWith("/training/exercises/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/training/exercises{query}";
             }
 
             if (CurrentPath is "/meals" or "/training" or "/cycle" or "/habits")

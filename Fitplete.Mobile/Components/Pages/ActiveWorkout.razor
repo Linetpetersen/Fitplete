@@ -1,0 +1,1172 @@
+@page "/training/active/{SessionId:guid}"
+@attribute [Authorize]
+@implements IAsyncDisposable
+@using System.Globalization
+@using Microsoft.AspNetCore.Components.Routing
+@using Fitplete.Mobile.Components.Training
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject WorkoutSessionApiService Sessions
+@inject NavigationManager Navigation
+@inject IJSRuntime JavaScript
+
+<NavigationLock OnBeforeInternalNavigation="BeforeNavigationAsync" />
+
+<PageTitle>@(_ready ? _form.Title : "Træning") – Fitplete</PageTitle>
+
+<main class="active-workout-page" @ref="_viewportRoot">
+    @if (_loading)
+    {
+        <p>Henter træning ...</p>
+    }
+    else if (!_ready)
+    {
+        <p role="alert">Træningen kunne ikke åbnes.</p>
+        <a href="@ListUrl">Til mine workouts</a>
+    }
+    else
+    {
+        <div class="active-workout-sticky" aria-label="Træningsstatus">
+            <header class="active-workout-heading">
+                <h1>@(_completed ? "Gennemført workout" : "Aktiv workout")</h1>
+                <span class="active-workout-status">@(_completed ? "Gennemført" : _saving ? "Gemmer ..." : _lastSaved ? "Gemt" : _dirty ? "Ikke gemt" : "Klar")</span>
+            </header>
+            <div class="active-workout-metrics">
+                <div class="active-workout-metric">
+                    <span class="active-workout-metric-label">Tid</span>
+                    <strong class="active-workout-metric-value">@DurationCompact</strong>
+                </div>
+                <div class="active-workout-metric">
+                    <span class="active-workout-metric-label">Volumen</span>
+                    <strong class="active-workout-metric-value">@VolumeKg.ToString("#,0.##", CultureInfo.GetCultureInfo("da-DK")) kg</strong>
+                </div>
+                <div class="active-workout-metric">
+                    <span class="active-workout-metric-label">Sæt</span>
+                    <strong class="active-workout-metric-value">@CompletedSetCount</strong>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="active-workout-error" role="alert">
+                @_error
+                @if (_conflicted)
+                {
+                    <button type="button" @onclick="ReloadAsync">Genindlæs fra server</button>
+                }
+                else if (!_completed)
+                {
+                    <button type="button" @onclick="AutosaveAsync">Prøv at gemme igen</button>
+                }
+                @if (_pendingNavigation is not null)
+                {
+                    <button type="button" @onclick="LeaveWithoutSaving">Forlad uden at gemme</button>
+                }
+            </div>
+        }
+
+        @if (_typePickerSet is not null)
+        {
+            <div class="active-set-type-modal">
+                <button class="active-set-type-backdrop" type="button" aria-label="Luk valg af sættype" @onclick="CloseSetTypePicker"></button>
+                <section class="active-set-type-panel" role="dialog" aria-modal="true" aria-label="Vælg sættype" tabindex="-1" @ref="_setTypeDialog" @onkeydown="SetTypeKeyDown">
+                    <div class="active-set-type-header">
+                        <strong>Sæt @_typePickerIndex · Vælg type</strong>
+                        <button type="button" aria-label="Luk" @onclick="CloseSetTypePicker">×</button>
+                    </div>
+                    @foreach (WorkoutSetKind kind in SetTypeChoices)
+                    {
+                        <button type="button" class="active-set-type-option"
+                                aria-pressed="@(_typePickerSet.SetType == kind)"
+                                @onclick="() => ChooseSetTypeAsync(kind)">
+                            <span class="active-set-type-option-symbol @SetMarkerClass(kind)">@SetMarker(kind, _typePickerIndex)</span>
+                            <span>@SetTypeLabel(kind)</span>
+                        </button>
+                    }
+                </section>
+            </div>
+        }
+
+        <fieldset inert="@(_typePickerSet is not null)" class="active-workout-fields" disabled="@(_completed || _busy || _conflicted)">
+        <section class="active-workout-exercises" aria-label="Øvelser i træningen">
+            @foreach (WorkoutSessionExerciseForm exercise in _form.Exercises)
+            {
+                <article class="active-workout-card" @key="exercise">
+                    <div class="active-exercise-heading">
+                        <div>
+                            <h2>@exercise.Name</h2>
+                            @if (exercise.SupersetGroup.HasValue)
+                            {
+                                <span class="active-superset-label">Supersæt @SupersetLetter(exercise.SupersetGroup.Value) · Skift mellem øvelserne. Pause efter sidste sæt i runden.</span>
+                            }
+                            <p>@ExerciseLabels.Group(exercise.MuscleGroup)</p>
+                        </div>
+                        @if (!_completed)
+                        {
+                            <div class="active-exercise-tools">
+                                <button type="button" title="Flyt op" @onclick="() => MoveExerciseAsync(exercise, -1)">↑</button>
+                                <button type="button" title="Flyt ned" @onclick="() => MoveExerciseAsync(exercise, 1)">↓</button>
+                                <button type="button" title="Fjern øvelse" @onclick="() => RemoveExerciseAsync(exercise)">×</button>
+                            </div>
+                        }
+                    </div>
+                    @if (!_completed)
+                    {
+                        <div class="active-superset-tools">
+                            @if (_supersetSource == exercise.ExerciseId)
+                            {
+                                <span>Vælg den øvelse, du vil kombinere med</span>
+                                <button type="button" @onclick="() => _supersetSource = null">Annuller</button>
+                            }
+                            else if (_supersetSource.HasValue)
+                            {
+                                <button type="button" @onclick="() => LinkSupersetAsync(exercise)">Kobl med valgt øvelse</button>
+                            }
+                            else if (exercise.SupersetGroup.HasValue)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Tilføj øvelse til supersæt</button>
+                                <button type="button" @onclick="() => UnlinkSupersetAsync(exercise)">Fjern fra supersæt</button>
+                            }
+                            else if (_form.Exercises.Count > 1)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Opret supersæt</button>
+                            }
+                        </div>
+                    }
+                    <div class="active-exercise-quick-actions">
+                        <div class="active-exercise-rest-chip">
+                            <span aria-hidden="true">◷</span>
+                            <label for="@($"active-rest-{exercise.ExerciseId}")">Hvile</label>
+                            <select id="@($"active-rest-{exercise.ExerciseId}")"
+                                    aria-label="Hvilepause for @exercise.Name"
+                                    disabled="@_completed" @bind="exercise.RestSeconds" @bind:after="AutosaveAsync">
+                                @for (int seconds = 30; seconds <= 240; seconds += 30)
+                                {
+                                    <option value="@seconds">@RestOptionLabel(seconds)</option>
+                                }
+                            </select>
+                            @if (!_completed)
+                            {
+                                <button type="button" class="active-rest-start"
+                                        aria-label="Start hvilepause for @exercise.Name"
+                                        title="Start pause" @onclick="() => StartRestAsync(exercise)">▶</button>
+                            }
+                        </div>
+                        <button type="button" class="active-exercise-note-chip"
+                                aria-expanded="@_openNotes.Contains(exercise.ExerciseId)"
+                                @onclick="() => ToggleExerciseNoteAsync(exercise.ExerciseId)">
+                            <span aria-hidden="true">✎</span>
+                            @(string.IsNullOrWhiteSpace(exercise.Notes) ? "Note" : "Vis note")
+                        </button>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(exercise.Notes) && !_openNotes.Contains(exercise.ExerciseId))
+                    {
+                        <button type="button" class="active-exercise-note-preview"
+                                aria-label="Læs eller rediger note til @exercise.Name"
+                                @onclick="() => ToggleExerciseNoteAsync(exercise.ExerciseId)">@exercise.Notes</button>
+                    }
+                    @if (_openNotes.Contains(exercise.ExerciseId))
+                    {
+                        <div class="active-exercise-note-editor">
+                            <label for="@($"exercise-note-{exercise.ExerciseId}")">Øvelsesnote</label>
+                            <textarea id="@($"exercise-note-{exercise.ExerciseId}")" class="active-workout-input"
+                                      rows="2" maxlength="1000" placeholder="Tilføj note til øvelsen"
+                                      disabled="@_completed" @bind="exercise.Notes" @bind:event="oninput"
+                                      @bind:after="MarkDirty" @onchange="AutosaveAsync"></textarea>
+                            <button type="button" @onclick="() => ToggleExerciseNoteAsync(exercise.ExerciseId)">Luk note</button>
+                        </div>
+                    }
+                    <div class="active-set-table" role="group" aria-label="Sæt for @exercise.Name">
+                        <div class="active-set-heading" aria-hidden="true">
+                            <span>Sæt</span><span>Sidst</span><span>Kg</span><span>Reps</span><span>Færdig</span><span></span>
+                        </div>
+                        @foreach (WorkoutSessionSetForm set in exercise.Sets)
+                        {
+                            <div class="active-set-row @(set.IsCompleted ? "is-completed" : "")" @key="set">
+                                <button type="button" class="active-set-marker @SetMarkerClass(set.SetType)"
+                                        title="Vælg sættype" aria-label="Vælg sættype for sæt @(exercise.Sets.IndexOf(set) + 1)"
+                                        disabled="@_completed" @onclick="() => OpenSetTypePicker(set, exercise.Sets.IndexOf(set) + 1)">
+                                    @SetMarker(set.SetType, exercise.Sets.IndexOf(set) + 1, exercise.SupersetGroup.HasValue)
+                                </button>
+
+                                <span class="active-previous-set" title="Sidste gennemførte træning">@PreviousSet(exercise, set)</span>
+                                <input type="number" min="0" max="2000" step="0.01" placeholder="–" aria-label="Vægt i kg" disabled="@_completed" @bind="set.WeightText" @bind:event="oninput" @bind:after="MarkDirty" @onchange="AutosaveAsync" />
+                                <input type="number" min="1" max="1000" step="1" placeholder="–" aria-label="Gentagelser" disabled="@_completed" @bind="set.RepetitionsText" @bind:event="oninput" @bind:after="MarkDirty" @onchange="AutosaveAsync" />
+                                <input type="checkbox" aria-label="Sæt gennemført" disabled="@_completed" @bind="set.IsCompleted" @bind:after="() => CompletedChangedAsync(exercise, set)" />
+                                @if (!_completed)
+                                {
+                                    <button type="button" aria-label="Fjern sæt" @onclick="() => RemoveSetAsync(exercise, set)">×</button>
+                                }
+                            </div>
+                            @if (!set.IsValid)
+                            {
+                                <p class="active-field-error" role="alert">Kontrollér reps (1–1000) og kg (0–2000, højst to decimaler). Færdige sæt kræver reps.</p>
+                            }
+                        }
+                    </div>
+                    @if (!_completed)
+                    {
+                        <button type="button" class="active-add-set" disabled="@(exercise.Sets.Count >= 20)" @onclick="() => AddSetAsync(exercise)">+ Tilføj sæt</button>
+                    }
+                </article>
+            }
+        </section>
+
+        @if (!_completed)
+        {
+            <button type="button" class="active-add-exercise" disabled="@(_form.Exercises.Count >= 30)" @onclick="OpenSelectorAsync">+ Tilføj øvelse</button>
+
+            @if (_showSelector)
+            {
+                <section class="active-workout-card active-exercise-selector" tabindex="-1" @ref="_selectorElement">
+                    <ExercisePicker OnSelect="AddExerciseAsync" OnClose="CloseSelector"
+                                    SelectedIds="@_form.Exercises.Select(exercise => exercise.ExerciseId).ToArray()"
+                                    Disabled="@(_busy || _conflicted || _completed || _form.Exercises.Count >= 30)" />
+                </section>
+            }
+        }
+
+        <section class="active-workout-card active-workout-basics">
+            <h2>Workout-oplysninger</h2>
+            <label for="session-title">Titel</label>
+            <input id="session-title" class="active-workout-input" maxlength="150" disabled="@_completed" @bind="_form.Title" @bind:event="oninput" @bind:after="MarkDirty" @onchange="AutosaveAsync" />
+            <label for="session-note">Workout-note (valgfrit)</label>
+            <textarea id="session-note" class="active-workout-input" rows="2" maxlength="1000" disabled="@_completed" @bind="_form.Notes" @bind:event="oninput" @bind:after="MarkDirty" @onchange="AutosaveAsync"></textarea>
+        </section>
+        </fieldset>
+
+        @if (!_completed && IsRestRunning)
+        {
+            <aside class="active-rest-dock" aria-label="Aktiv hvilepause">
+                <div class="active-rest-dock-heading">
+                    <span class="active-rest-dock-exercise">Pause · @RestExerciseName</span>
+                    <strong class="active-rest-dock-time">@RestCountdown</strong>
+                </div>
+                <div class="active-rest-dock-actions">
+                    <button type="button" disabled="@(_busy || _conflicted)" @onclick="() => AdjustRestAsync(-15)">−15 sek.</button>
+                    <button type="button" disabled="@(_busy || _conflicted)" @onclick="() => AdjustRestAsync(15)">+15 sek.</button>
+                    <button type="button" class="active-rest-skip" disabled="@(_busy || _conflicted)" @onclick="StopRestAsync">Spring over</button>
+                </div>
+            </aside>
+        }
+
+        @if (!_completed)
+        {
+            <div class="active-workout-footer">
+                @if (_confirmFinish)
+                {
+                    <div class="active-finish-confirm" role="group" aria-label="Afslut træning">
+                        <strong>Vil du afslutte træningen?</strong>
+                        @if (_templateId.HasValue)
+                        {
+                            <p>Vil du også opdatere den gemte workout-skabelon med dagens færdige sæt og øvelser?</p>
+                            <button type="button" disabled="@_busy" @onclick="() => FinishAsync(true)">Afslut og opdater skabelon</button>
+                        }
+                        <button type="button" class="active-finish" disabled="@_busy" @onclick="() => FinishAsync(false)">Kun afslut træning</button>
+                        <button type="button" disabled="@_busy" @onclick="() => _confirmFinish = false">Fortryd</button>
+                    </div>
+                }
+                else
+                {
+                    <button type="button" class="active-finish" disabled="@(_busy || _conflicted || CompletedSetCount == 0)" @onclick="() => _confirmFinish = true">Afslut workout</button>
+                }
+                <button type="button" disabled="@(_busy || _conflicted)" @onclick="SaveAndCloseAsync">Gem og luk</button>
+                @if (_confirmDiscard)
+                {
+                    <button type="button" class="active-danger" disabled="@(_busy || _conflicted)" @onclick="DiscardAsync">Bekræft kassering</button>
+                    <button type="button" @onclick="() => _confirmDiscard = false">Fortryd</button>
+                }
+                else
+                {
+                    <button type="button" class="active-danger" disabled="@(_busy || _conflicted)" @onclick="() => _confirmDiscard = true">Kassér træning</button>
+                }
+            </div>
+        }
+        else
+        {
+            <a class="active-finish active-return" href="@ListUrl">Til mine workouts</a>
+        }
+
+        @if (!_completed && IsRestRunning)
+        {
+            <div class="active-rest-spacer" aria-hidden="true"></div>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid SessionId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private DateOnly _returnDate = DateOnly.FromDateTime(DateTime.Today);
+    private Guid? _loadedSessionId;
+    private int _loadVersion;
+    private int _editVersion;
+    private bool _dirty;
+    private bool _allowNavigation;
+    private string? _pendingNavigation;
+    private string? _syncingLocation;
+    private ElementReference _selectorElement;
+    private bool _focusSelector;
+    private static readonly WorkoutSetKind[] SetTypeChoices =
+    [
+        WorkoutSetKind.Normal,
+        WorkoutSetKind.Failure,
+        WorkoutSetKind.Drop,
+        WorkoutSetKind.Superset,
+        WorkoutSetKind.Warmup
+    ];
+
+    private WorkoutSessionSetForm? _typePickerSet;
+    private int _typePickerIndex;
+    private ElementReference _setTypeDialog;
+    private bool _focusSetTypeDialog;
+    private Dictionary<Guid, WorkoutExerciseProgressItem> _progress = [];
+    private readonly HashSet<Guid> _openNotes = [];
+    private ElementReference _viewportRoot;
+    private IJSObjectReference? _viewportModule;
+    private IJSObjectReference? _viewportObserver;
+
+    private string PreviousSet(WorkoutSessionExerciseForm exercise, WorkoutSessionSetForm set)
+    {
+        if (!_progress.TryGetValue(exercise.ExerciseId, out WorkoutExerciseProgressItem? value) ||
+            value.Previous is null)
+        {
+            return "—";
+        }
+
+        int position = exercise.Sets.IndexOf(set);
+        WorkoutPreviousSetItem? previous = value.Previous.Sets
+            .FirstOrDefault(item => item.Position == position);
+        if (previous is null)
+        {
+            return "—";
+        }
+
+        string kg = previous.WeightKg.HasValue
+            ? previous.WeightKg.Value.ToString("0.##", CultureInfo.GetCultureInfo("da-DK"))
+            : "—";
+        string reps = previous.Repetitions?.ToString(CultureInfo.InvariantCulture) ?? "—";
+        return $"{kg}×{reps}";
+    }
+
+
+    private WorkoutSessionForm _form = new();
+    private int _revision;
+    private bool _loading = true;
+    private bool _ready;
+    private bool _saving;
+    private bool _lastSaved;
+    private bool _busy;
+    private bool _completed;
+    private bool _conflicted;
+    private bool _confirmDiscard;
+    private bool _confirmFinish;
+    private Guid? _templateId;
+    private Guid? _supersetSource;
+    private DateTime? _completedAtUtc;
+    private DateTime _startedAtUtc;
+    private string? _error;
+    private DateTime? _restEndsAtUtc;
+    private Guid? _restExerciseId;
+    private DateTime _clockUtc = DateTime.UtcNow;
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
+    private CancellationTokenSource? _tickerCancellation;
+    private Task? _tickerTask;
+    private bool _showSelector;
+    private bool _disposed;
+    private string DateQuery => (_ready && _form.WorkoutDate.Year is >= 2000 and <= 2100
+        ? _form.WorkoutDate : _returnDate).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string ListUrl => $"/training?date={DateQuery}";
+    private int CompletedSetCount => _form.Exercises.Sum(exercise => exercise.Sets.Count(set => set.IsCompleted));
+    private decimal VolumeKg => _form.Exercises.SelectMany(exercise => exercise.Sets)
+        .Where(set => set.IsCompleted)
+        .Sum(set => (set.WeightKg ?? 0m) * (set.Repetitions ?? 0));
+    private string DurationCompact
+    {
+        get
+        {
+            DateTime end = _completedAtUtc ?? _clockUtc;
+            TimeSpan elapsed = end - _startedAtUtc;
+            if (elapsed < TimeSpan.Zero)
+            {
+                elapsed = TimeSpan.Zero;
+            }
+
+            return elapsed.TotalHours >= 1
+                ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:00}:{elapsed.Seconds:00}"
+                : $"{(int)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
+        }
+    }
+
+    private bool IsRestRunning => _restEndsAtUtc.HasValue && _restEndsAtUtc.Value > _clockUtc;
+
+    private string RestExerciseName => _form.Exercises.FirstOrDefault(exercise =>
+        exercise.ExerciseId == _restExerciseId)?.Name ?? "Øvelse";
+
+    private string RestCountdown
+    {
+        get
+        {
+            if (!IsRestRunning)
+            {
+                return "00:00";
+            }
+
+            TimeSpan remaining = _restEndsAtUtc!.Value - _clockUtc;
+            return $"{(int)remaining.TotalMinutes:00}:{remaining.Seconds:00}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _returnDate = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date.Year is >= 2000 and <= 2100
+                ? date : DateOnly.FromDateTime(DateTime.Today);
+        if (_loadedSessionId != SessionId)
+        {
+            _loadedSessionId = SessionId;
+            await ReloadAsync();
+        }
+        if (_disposed) return;
+        if (_tickerCancellation is null && !_completed)
+        {
+            _tickerCancellation = new CancellationTokenSource();
+            _tickerTask = TickAsync(_tickerCancellation.Token);
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        int version = ++_loadVersion;
+        Guid id = SessionId;
+        _loading = true;
+        _ready = false;
+        _error = null;
+        _conflicted = false;
+        _dirty = false;
+        _pendingNavigation = null;
+        _confirmDiscard = false;
+        _openNotes.Clear();
+        CloseSelector();
+        CloseSetTypePicker();
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_disposed || version != _loadVersion) return;
+            WorkoutSessionItem item = await Sessions.GetAsync(id);
+            if (_disposed || version != _loadVersion) return;
+            _revision = item.Revision;
+            _templateId = item.WorkoutTemplateId;
+            _startedAtUtc = DateTime.SpecifyKind(item.StartedAtUtc, DateTimeKind.Utc);
+            _completedAtUtc = item.CompletedAtUtc.HasValue
+                ? DateTime.SpecifyKind(item.CompletedAtUtc.Value, DateTimeKind.Utc)
+                : null;
+            _confirmFinish = false;
+            _completed = item.Status == WorkoutSessionState.Completed;
+            _restExerciseId = item.RestExerciseId;
+            _restEndsAtUtc = item.RestEndsAtUtc.HasValue && item.RestExerciseId.HasValue
+                ? DateTime.SpecifyKind(item.RestEndsAtUtc.Value, DateTimeKind.Utc)
+                : null;
+            _form = new WorkoutSessionForm
+            {
+                Title = item.Title,
+                Notes = item.Notes,
+                WorkoutDate = item.WorkoutDate,
+                Exercises = item.Exercises.OrderBy(exercise => exercise.Position)
+                    .Select(exercise => new WorkoutSessionExerciseForm
+                    {
+                        ExerciseId = exercise.ExerciseId,
+                        Name = exercise.ExerciseName,
+                        MuscleGroup = exercise.MuscleGroup,
+                        Equipment = exercise.Equipment,
+                        Notes = exercise.Notes,
+                        SupersetGroup = exercise.SupersetGroup,
+                        RestSeconds = exercise.RestSeconds,
+                        Sets = exercise.Sets.OrderBy(set => set.Position)
+                            .Select(set => new WorkoutSessionSetForm
+                            {
+                                Repetitions = set.Repetitions,
+                                WeightKg = set.WeightKg,
+
+                                SetType = set.SetType,
+                                IsCompleted = set.IsCompleted
+                            }).ToList()
+                    }).ToList()
+            };
+            _ready = true;
+            _lastSaved = true;
+            _clockUtc = DateTime.UtcNow;
+            SyncDateQuery();
+            await LoadProgressAsync(version, id);
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion)
+            {
+                _ready = false;
+                _error = "Træningen kunne ikke hentes.";
+            }
+        }
+        finally
+        {
+            _saveGate.Release();
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task LoadProgressAsync(int version, Guid id)
+    {
+        try
+        {
+            List<WorkoutExerciseProgressItem> progress = await Sessions.GetProgressAsync(id);
+            if (!_disposed && version == _loadVersion) _progress = progress.ToDictionary(item => item.ExerciseId);
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion) _progress = [];
+        }
+    }
+
+    private async Task TickAsync(CancellationToken token)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+            while (await timer.WaitForNextTickAsync(token))
+            {
+                _clockUtc = DateTime.UtcNow;
+                if (!_disposed)
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+    }
+
+    private async Task<bool> PersistCoreAsync()
+    {
+        if (_disposed || !_ready || _completed || _conflicted) return false;
+        if (!_dirty) return true;
+        if (!ValidateForm()) return false;
+        int version = _loadVersion;
+        int editVersion = _editVersion;
+        Guid id = SessionId;
+        _saving = true;
+        _lastSaved = false;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            SaveWorkoutSessionRequest request = BuildSaveRequest();
+            WorkoutSessionItem saved = await Sessions.SaveAsync(id, request);
+            if (_disposed || version != _loadVersion) return false;
+            _revision = saved.Revision;
+            _error = null;
+            _lastSaved = editVersion == _editVersion;
+            _dirty = !_lastSaved;
+            _pendingNavigation = null;
+            SyncDateQuery();
+            await LoadProgressAsync(version, id);
+            return _lastSaved;
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed || version != _loadVersion) return false;
+            CloseSetTypePicker();
+            _conflicted = true;
+            _error = "Træningen er blevet ændret et andet sted. Genindlæs før du fortsætter.";
+            return false;
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return false;
+            _error = "Gemning mislykkedes. Dine ændringer er stadig på denne side. Prøv igen, inden du lukker.";
+            return false;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private SaveWorkoutSessionRequest BuildSaveRequest()
+    {
+        return new SaveWorkoutSessionRequest(
+            _revision,
+            _form.Title,
+            _form.Notes,
+            _form.WorkoutDate,
+            _restEndsAtUtc,
+            _form.Exercises.Select(exercise => new SaveWorkoutSessionExerciseRequest(
+                exercise.ExerciseId,
+                exercise.Notes,
+                exercise.Sets.Select(set => new SaveWorkoutSessionSetRequest(
+                    set.Repetitions, set.WeightKg, set.SetType, set.IsCompleted))
+                    .ToList(), exercise.SupersetGroup, exercise.RestSeconds)).ToList(),
+            _restExerciseId);
+    }
+
+    private async Task AutosaveAsync()
+    {
+        if (_completed || _conflicted || _disposed)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        MarkDirty();
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_disposed || version != _loadVersion) return;
+            await PersistCoreAsync();
+        }
+        finally
+        {
+            _saveGate.Release();
+        }
+    }
+
+    private void OpenSetTypePicker(WorkoutSessionSetForm set, int index)
+    {
+        if (_completed || _conflicted || _busy || _disposed)
+        {
+            return;
+        }
+
+        _typePickerSet = set;
+        _typePickerIndex = index;
+        _focusSetTypeDialog = true;
+    }
+
+    private void CloseSetTypePicker()
+    {
+        _typePickerSet = null;
+        _typePickerIndex = 0;
+    }
+
+    private async Task ChooseSetTypeAsync(WorkoutSetKind kind)
+    {
+        WorkoutSessionSetForm? selected = _typePickerSet;
+        CloseSetTypePicker();
+        if (selected is null || _completed || _conflicted || _busy || _disposed || !Enum.IsDefined(kind) ||
+            !_form.Exercises.Any(exercise => exercise.Sets.Contains(selected)))
+        {
+            return;
+        }
+
+        selected.SetType = kind;
+        await AutosaveAsync();
+    }
+
+    private static string SetMarker(WorkoutSetKind kind, int number, bool inSuperset = false)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "F",
+            WorkoutSetKind.Drop => "D",
+            WorkoutSetKind.Superset => "S",
+            WorkoutSetKind.Warmup => "O",
+            _ => inSuperset ? "S" : number.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static string SetMarkerClass(WorkoutSetKind kind)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "type-failure",
+            WorkoutSetKind.Drop => "type-drop",
+            WorkoutSetKind.Superset => "type-superset",
+            WorkoutSetKind.Warmup => "type-warmup",
+            _ => "type-normal"
+        };
+    }
+
+    private static string SetTypeLabel(WorkoutSetKind kind)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "Failure-sæt",
+            WorkoutSetKind.Drop => "Dropsæt",
+            WorkoutSetKind.Superset => "Supersæt",
+            WorkoutSetKind.Warmup => "Opvarmningssæt",
+            _ => "Normalt sæt"
+        };
+    }
+
+    private void SetTypeKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") CloseSetTypePicker();
+    }
+
+    private async Task CompletedChangedAsync(WorkoutSessionExerciseForm exercise, WorkoutSessionSetForm set)
+    {
+        if (set.IsCompleted && !set.IsValid)
+        {
+            set.IsCompleted = false;
+            MarkDirty();
+            _error = "Angiv gyldige gentagelser og kg, før du markerer sættet som færdigt.";
+            return;
+        }
+
+        if (set.IsCompleted)
+        {
+            int? restSeconds = WorkoutRest.AfterCompletedSet(_form.Exercises, exercise, set);
+            if (restSeconds.HasValue)
+            {
+                _clockUtc = DateTime.UtcNow;
+                _restEndsAtUtc = _clockUtc.AddSeconds(restSeconds.Value);
+                _restExerciseId = exercise.ExerciseId;
+            }
+        }
+
+        await AutosaveAsync();
+    }
+
+    private async Task StartRestAsync(WorkoutSessionExerciseForm exercise)
+    {
+        _clockUtc = DateTime.UtcNow;
+        _restEndsAtUtc = _clockUtc.AddSeconds(exercise.RestSeconds);
+        _restExerciseId = exercise.ExerciseId;
+        await AutosaveAsync();
+    }
+
+    private async Task AdjustRestAsync(int seconds)
+    {
+        if (!IsRestRunning || _completed || _disposed || _busy || _conflicted)
+        {
+            return;
+        }
+
+        _clockUtc = DateTime.UtcNow;
+        DateTime target = _restEndsAtUtc!.Value.AddSeconds(seconds);
+        if (target <= _clockUtc)
+        {
+            await StopRestAsync();
+            return;
+        }
+
+        DateTime maximum = _clockUtc.AddMinutes(10);
+        _restEndsAtUtc = target > maximum ? maximum : target;
+        await AutosaveAsync();
+    }
+
+    private async Task ToggleExerciseNoteAsync(Guid exerciseId)
+    {
+        if (_openNotes.Remove(exerciseId))
+        {
+            if (_dirty && !_completed && !_conflicted)
+            {
+                await AutosaveAsync();
+            }
+
+            return;
+        }
+
+        _openNotes.Add(exerciseId);
+    }
+
+    private async Task StopRestAsync()
+    {
+        _restEndsAtUtc = null;
+        _restExerciseId = null;
+        await AutosaveAsync();
+    }
+
+    private static string RestOptionLabel(int seconds)
+    {
+        int minutes = seconds / 60;
+        int remainder = seconds % 60;
+        if (minutes == 0)
+        {
+            return $"{seconds} sek.";
+        }
+
+        return remainder == 0 ? $"{minutes} min." : $"{minutes} min. {remainder} sek.";
+    }
+
+    private async Task AddSetAsync(WorkoutSessionExerciseForm exercise)
+    {
+        if (exercise.Sets.Count >= 20)
+        {
+            return;
+        }
+
+        WorkoutSessionSetForm? previous = exercise.Sets.LastOrDefault();
+        exercise.Sets.Add(new WorkoutSessionSetForm
+        {
+            WeightKg = previous?.WeightKg,
+            Repetitions = previous?.Repetitions,
+            SetType = WorkoutSetKind.Normal
+        });
+        await AutosaveAsync();
+    }
+
+    private async Task RemoveSetAsync(WorkoutSessionExerciseForm exercise, WorkoutSessionSetForm set)
+    {
+        if (exercise.Sets.Count <= 1)
+        {
+            _error = "En øvelse skal have mindst ét sæt. Fjern hele øvelsen i stedet.";
+            return;
+        }
+
+        exercise.Sets.Remove(set);
+        await AutosaveAsync();
+    }
+
+    private async Task RemoveExerciseAsync(WorkoutSessionExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        _openNotes.Remove(exercise.ExerciseId);
+        _form.Exercises.Remove(exercise);
+        if (_restExerciseId == exercise.ExerciseId)
+        {
+            _restEndsAtUtc = null;
+            _restExerciseId = null;
+        }
+
+        NormalizeSupersets(group);
+        await AutosaveAsync();
+    }
+
+    private static char SupersetLetter(int group)
+    {
+        return (char)('A' + group - 1);
+    }
+
+    private void NormalizeSupersets(int? group)
+    {
+        if (!group.HasValue)
+        {
+            return;
+        }
+
+        List<WorkoutSessionExerciseForm> members = _form.Exercises
+            .Where(exercise => exercise.SupersetGroup == group).ToList();
+        if (members.Count < 2)
+        {
+            foreach (WorkoutSessionExerciseForm member in members)
+            {
+                member.SupersetGroup = null;
+            }
+        }
+    }
+
+    private async Task UnlinkSupersetAsync(WorkoutSessionExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        exercise.SupersetGroup = null;
+        NormalizeSupersets(group);
+        await AutosaveAsync();
+    }
+
+    private async Task LinkSupersetAsync(WorkoutSessionExerciseForm partner)
+    {
+        WorkoutSessionExerciseForm? source = _form.Exercises
+            .FirstOrDefault(exercise => exercise.ExerciseId == _supersetSource);
+        _supersetSource = null;
+        if (source is null || source == partner)
+        {
+            return;
+        }
+
+        int? prior = partner.SupersetGroup;
+        int? group = source.SupersetGroup;
+        if (!group.HasValue)
+        {
+            HashSet<int> used = _form.Exercises.Where(exercise => exercise.SupersetGroup.HasValue)
+                .Select(exercise => exercise.SupersetGroup!.Value).ToHashSet();
+            group = Enumerable.Range(1, 10).FirstOrDefault(value => !used.Contains(value));
+            if (group == 0)
+            {
+                _error = "Du kan højst oprette 10 supersæt.";
+                return;
+            }
+        }
+
+        source.SupersetGroup = group;
+        partner.SupersetGroup = group;
+        NormalizeSupersets(prior);
+        await AutosaveAsync();
+    }
+
+    private async Task MoveExerciseAsync(WorkoutSessionExerciseForm exercise, int direction)
+    {
+        int index = _form.Exercises.IndexOf(exercise);
+        int target = index + direction;
+        if (index < 0 || target < 0 || target >= _form.Exercises.Count)
+        {
+            return;
+        }
+
+        _form.Exercises.RemoveAt(index);
+        _form.Exercises.Insert(target, exercise);
+        await AutosaveAsync();
+    }
+
+    private Task OpenSelectorAsync()
+    {
+        _showSelector = true;
+        _focusSelector = true;
+        return Task.CompletedTask;
+    }
+
+    private void CloseSelector() => _showSelector = false;
+
+    private async Task AddExerciseAsync(ExerciseItem item)
+    {
+        if (_form.Exercises.Count >= 30 || _form.Exercises.Any(exercise => exercise.ExerciseId == item.Id))
+        {
+            return;
+        }
+
+        _form.Exercises.Add(new WorkoutSessionExerciseForm
+        {
+            ExerciseId = item.Id,
+            Name = item.Name,
+            MuscleGroup = item.MuscleGroup,
+            Equipment = item.Equipment,
+            Sets = [new WorkoutSessionSetForm()]
+        });
+        CloseSelector();
+        await AutosaveAsync();
+    }
+
+    private async Task SaveAndCloseAsync()
+    {
+        if (_busy || _conflicted || _completed || _disposed) return;
+        int version = _loadVersion;
+        _busy = true;
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (version == _loadVersion && await PersistCoreAsync())
+            {
+                _allowNavigation = true;
+                Navigation.NavigateTo(ListUrl);
+            }
+        }
+        finally
+        {
+            _saveGate.Release();
+            _busy = false;
+        }
+    }
+
+    private async Task FinishAsync(bool updateTemplate)
+    {
+        if (_busy || _conflicted || _completed || _disposed || CompletedSetCount == 0)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        Guid id = SessionId;
+        _busy = true;
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (version != _loadVersion || !await PersistCoreAsync())
+            {
+                return;
+            }
+
+            await Sessions.FinishAsync(id, _revision, updateTemplate);
+            if (_disposed || version != _loadVersion) return;
+            _completed = true;
+            _dirty = false;
+            _allowNavigation = true;
+            Navigation.NavigateTo(ListUrl);
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed || version != _loadVersion) return;
+            CloseSetTypePicker();
+            _conflicted = true;
+            _error = "Træningen blev ændret et andet sted. Genindlæs den.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Kunne ikke afslutte træningen. Den senest gemte version er stadig bevaret.";
+        }
+        finally
+        {
+            _saveGate.Release();
+            _busy = false;
+        }
+    }
+
+    private async Task DiscardAsync()
+    {
+        if (_busy || _conflicted || _completed || _disposed || !_confirmDiscard)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        Guid id = SessionId;
+        _busy = true;
+        await _saveGate.WaitAsync();
+        try
+        {
+            if (_disposed || version != _loadVersion || _conflicted) return;
+            await Sessions.DiscardAsync(id, _revision);
+            if (_disposed || version != _loadVersion) return;
+            _dirty = false;
+            _allowNavigation = true;
+            Navigation.NavigateTo(ListUrl);
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed || version != _loadVersion) return;
+            CloseSetTypePicker();
+            _conflicted = true;
+            _error = "Træningen blev ændret et andet sted. Genindlæs den, før du kasserer.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Kunne ikke kassere træningen. Prøv igen.";
+        }
+        finally
+        {
+            _saveGate.Release();
+            _busy = false;
+        }
+    }
+
+    private void MarkDirty()
+    {
+        if (!_ready || _completed || _disposed) return;
+        _dirty = true;
+        _lastSaved = false;
+        ++_editVersion;
+        SyncDateQuery();
+    }
+
+    private void SyncDateQuery()
+    {
+        if (!_ready || _disposed || _form.WorkoutDate.Year is < 2000 or > 2100) return;
+        string target = Navigation.ToAbsoluteUri($"/training/active/{SessionId}?date={DateQuery}").AbsoluteUri;
+        if (target == Navigation.Uri) return;
+        _syncingLocation = target;
+        Navigation.NavigateTo(target, replace: true);
+    }
+
+    private bool ValidateForm()
+    {
+        if (string.IsNullOrWhiteSpace(_form.Title) || _form.Title.Trim().Length > 150 ||
+            _form.Notes?.Trim().Length > 1000 || _form.WorkoutDate.Year is < 2000 or > 2100 ||
+            _form.Exercises.Count > 30 || _form.Exercises.Any(exercise => exercise.Notes?.Trim().Length > 1000 ||
+                exercise.Sets.Count is < 1 or > 20 || exercise.Sets.Any(set => !set.IsValid)))
+        {
+            _error = "Kontrollér titel, noter og sættenes værdier. Ændringerne er ikke gemt endnu.";
+            return false;
+        }
+        return true;
+    }
+
+    private async Task BeforeNavigationAsync(LocationChangingContext context)
+    {
+        if (_allowNavigation || _disposed || !_ready || _completed || context.TargetLocation == _syncingLocation ||
+            (!_dirty && !_saving)) return;
+        try
+        {
+            await _saveGate.WaitAsync(context.CancellationToken);
+            try
+            {
+                if (!await PersistCoreAsync())
+                {
+                    context.PreventNavigation();
+                    _error ??= "Der er stadig ændringer, som ikke er gemt. Prøv at gemme igen.";
+                    _pendingNavigation = context.TargetLocation;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+            finally { _saveGate.Release(); }
+        }
+        catch (OperationCanceledException) { context.PreventNavigation(); }
+    }
+
+    private void LeaveWithoutSaving()
+    {
+        if (_pendingNavigation is null) return;
+        _allowNavigation = true;
+        Navigation.NavigateTo(_pendingNavigation);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed)
+        {
+            IJSObjectReference module = await JavaScript.InvokeAsync<IJSObjectReference>(
+                "import", "./js/workout-viewport.js");
+            if (_disposed)
+            {
+                await module.DisposeAsync();
+                return;
+            }
+            IJSObjectReference observer = await module.InvokeAsync<IJSObjectReference>("watch", _viewportRoot);
+            if (_disposed)
+            {
+                await observer.InvokeVoidAsync("dispose");
+                await observer.DisposeAsync();
+                await module.DisposeAsync();
+                return;
+            }
+            _viewportModule = module;
+            _viewportObserver = observer;
+        }
+        if (_focusSetTypeDialog && _typePickerSet is not null && !_disposed)
+        {
+            _focusSetTypeDialog = false;
+            await _setTypeDialog.FocusAsync();
+        }
+        if (_focusSelector && _showSelector && !_disposed)
+        {
+            _focusSelector = false;
+            await _selectorElement.FocusAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        ++_loadVersion;
+        _tickerCancellation?.Cancel();
+        if (_tickerTask is not null)
+        {
+            try
+            {
+                await _tickerTask;
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        _tickerCancellation?.Dispose();
+        try
+        {
+            if (_viewportObserver is not null)
+            {
+                await _viewportObserver.InvokeVoidAsync("dispose");
+                await _viewportObserver.DisposeAsync();
+            }
+            if (_viewportModule is not null) await _viewportModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

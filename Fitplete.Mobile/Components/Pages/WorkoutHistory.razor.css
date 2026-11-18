@@ -1,0 +1,17 @@
+.training-history-page { max-width:760px; margin:0 auto; padding:1rem 16px 3rem; display:grid; gap:1rem; color:#32252B; }
+.training-history-header { display:grid; gap:.45rem; }
+.training-history-header h1 { color:#901F46; margin:0; font-size:1.6rem; }
+.training-history-header p { margin:0; font-size:.9rem; color:#76616B; }
+.training-history-header a,.training-history-empty a { color:#901F46; font-weight:650; font-size:.85rem; }
+.training-history-list { display:grid; gap:.7rem; }
+.training-history-item { display:flex; align-items:center; justify-content:space-between; gap:1rem; background:#FFFFFF; border:1px solid #EBCDD8; border-radius:.95rem; padding:1rem; text-decoration:none; color:#32252B; }
+.training-history-item div { display:grid; gap:.25rem; }
+.training-history-item strong { color:#901F46; }
+.training-history-item small,.training-history-item span { color:#76616B; font-size:.82rem; }
+.training-history-item > span { font-size:1.5rem; color:#901F46; }
+.training-history-empty { background:white; border:1px solid #EBCDD8; border-radius:1rem; padding:1rem; }
+.training-history-empty h2 { margin:0; font-size:1rem; }
+.training-history-pager { display:flex; gap:1rem; justify-content:center; align-items:center; }
+.training-history-pager button { background:#FFF9FB; border:1px solid #EBCDD8; border-radius:.6rem; padding:.55rem .85rem; color:#901F46; }
+.training-history-pager button:disabled { opacity:.45; }
+.training-history-error { border-radius:.75rem; color:#A42A4C; background:#FFF0F5; padding:.8rem; }

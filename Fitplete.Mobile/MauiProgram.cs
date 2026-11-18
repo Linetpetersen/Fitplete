@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging;
 
 using System.Net.Security;
 using Fitplete.Mobile.Services;
@@ -25,11 +25,15 @@ public static class MauiProgram
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<AccountApiService>();
         builder.Services.AddSingleton<FoodApiService>();
+        builder.Services.AddSingleton<ExerciseApiService>();
+        builder.Services.AddSingleton<WorkoutTemplateApiService>();
+        builder.Services.AddSingleton<WorkoutSessionApiService>();
         builder.Services.AddSingleton<RecipeApiService>();
         builder.Services.AddSingleton<MealApiService>();
         builder.Services.AddSingleton<MealCatalogApiService>();
         builder.Services.AddSingleton<NutritionGoalApiService>();
-        builder.Services.AddSingleton<ICalendarDataService, NutritionCalendarDataService>();
+        builder.Services.AddSingleton<NutritionCalendarDataService>();
+        builder.Services.AddSingleton<ICalendarDataService, FitpleteCalendarDataService>();
         builder.Services.AddSingleton<MobileAuthenticationStateProvider>();
         builder.Services.AddSingleton<AuthenticationStateProvider>(provider =>
             provider.GetRequiredService<MobileAuthenticationStateProvider>());

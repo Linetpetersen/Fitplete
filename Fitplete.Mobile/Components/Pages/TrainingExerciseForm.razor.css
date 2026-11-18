@@ -1,0 +1,12 @@
+.training-exercise-form { box-sizing: border-box; max-width: 680px; margin: 0 auto; padding: 1rem 18px 2rem; color: #32252B; }
+.training-exercise-form h1 { color: #901F46; font-size: 1.65rem; font-weight: 750; margin-bottom: .3rem; }
+.training-exercise-form > p { color: #6F5B63; margin-bottom: 1.3rem; }
+.training-exercise-form fieldset { display: flex; flex-direction: column; gap: .5rem; border: 0; padding: 0; min-width: 0; }
+.training-exercise-form label { color: #643E4E; font-size: .88rem; font-weight: 650; margin-top: .6rem; }
+.training-exercise-form ::deep .form-control, .training-exercise-form ::deep .form-select { box-sizing: border-box; width: 100%; border: 1px solid #EBCDD8; background: #FFFFFF; color: #32252B; padding: .78rem .9rem; border-radius: .8rem; }
+.training-exercise-form ::deep .form-control:focus, .training-exercise-form ::deep .form-select:focus { border-color: #901F46; box-shadow: 0 0 0 .18rem #901F4625; }
+.training-form-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.5rem; }
+.training-form-actions .btn-primary { background: #901F46; border-color: #901F46; }
+.training-delete-area { margin-top: 2rem; padding: 1rem; border: 1px solid #EBCDD8; border-radius: .9rem; background: #FFF7F9; }
+.training-delete-area .btn { margin-right: .4rem; }
+.training-form-error { padding: .75rem; border-radius: .7rem; color: #92213a; background: #fff0f4; }

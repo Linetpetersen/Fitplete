@@ -1,0 +1,310 @@
+@page "/training"
+@page "/training/workouts"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject WorkoutTemplateApiService Templates
+@inject WorkoutSessionApiService Sessions
+@inject NavigationManager Navigation
+
+<PageTitle>Mine workouts – Fitplete</PageTitle>
+
+<main class="workout-templates-page">
+    <header class="workout-templates-heading">
+        <div>
+            <h1>Mine workouts</h1>
+        </div>
+        <div class="workout-start-actions">
+            <button type="button" class="workout-btn-primary" disabled="@(_loading || _busy || _active is not null)" @onclick="() => StartAsync(null)">+ Start tom træning</button>
+            <a class="workout-btn-secondary" href="@CreateUrl">Opret træning</a>
+        </div>
+    </header>
+
+    @if (_active is not null)
+    {
+        <section class="workout-active-banner">
+            <strong>Igangværende: @_active.Title</strong>
+            <span>Startet @_active.WorkoutDate.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture)</span>
+            <a class="workout-btn-primary" href="@ActiveUrl(_active.Id)">Fortsæt træning</a>
+            <span>@_active.CompletedSetCount færdige sæt</span>
+            @if (_confirmActiveDiscard)
+            {
+                <div class="workout-discard-confirm" role="group" aria-label="Bekræft kassering">
+                    <p>Kassér denne træning og alle dens registrerede sæt? Handlingen kan ikke fortrydes. Skabelonen bevares.</p>
+                    <button type="button" class="workout-danger-button" disabled="@_busy" @onclick="DiscardActiveAsync">Ja, kassér træning</button>
+                    <button type="button" disabled="@_busy" @onclick="() => _confirmActiveDiscard = false">Fortryd</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="workout-danger-button" disabled="@_busy" @onclick="() => _confirmActiveDiscard = true">Kassér træning</button>
+            }
+
+        </section>
+    }
+
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="workout-error" role="alert" tabindex="-1" @ref="_errorElement">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Henter workouts ...</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="workout-empty">
+            <strong>Du har ikke gemt nogen workouts endnu.</strong>
+            <p>Opret fx Upper Body, Lower Body eller Full Body.</p>
+            <a class="workout-btn-primary" href="@CreateUrl">Opret din første træning</a>
+        </div>
+    }
+    else
+    {
+        <section class="workout-list" aria-label="Gemte workouts">
+            @foreach (WorkoutTemplateSummary workout in _items)
+            {
+                <article class="workout-list-item" @key="workout.Id">
+                    <div class="workout-list-info">
+                        <h2>@workout.Title</h2>
+                        <p>@workout.ExerciseCount øvelser · @workout.SetCount planlagte sæt</p>
+                        <p class="workout-muted">Gemt træning</p>
+                    </div>
+                    <div class="workout-list-actions">
+                        <button type="button" class="workout-start-button" disabled="@(_loading || _busy || _active is not null)" @onclick="() => StartAsync(workout.Id)">Start workout</button>
+                        <a href="@EditUrl(workout.Id)">Rediger</a>
+                        @if (_deleteId == workout.Id)
+                        {
+                            <button type="button" class="danger" disabled="@_busy" @onclick="() => DeleteAsync(workout.Id, workout.Revision)">Bekræft slet</button>
+                            <button type="button" disabled="@_busy" @onclick="() => _deleteId = null">Fortryd</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="danger" disabled="@_busy" @onclick="() => _deleteId = workout.Id">Slet</button>
+                        }
+                    </div>
+                </article>
+            }
+        </section>
+        <div class="workout-pagination">
+            <button type="button" disabled="@(_loading || _busy || _page == 1)" @onclick="PreviousAsync">Forrige</button>
+            <span>Side @_page</span>
+            <button type="button" disabled="@(_loading || _busy || !_hasMore || _page >= 1000)" @onclick="NextAsync">Næste</button>
+        </div>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private List<WorkoutTemplateSummary> _items = [];
+    private WorkoutSessionItem? _active;
+    private bool _confirmActiveDiscard;
+    private bool _loading;
+    private bool _busy;
+    private bool _hasMore;
+    private string? _error;
+    private ElementReference _errorElement;
+    private bool _focusError;
+    private Guid? _deleteId;
+    private int _page = 1;
+    private int _loadVersion;
+    private bool _disposed;
+    private string DateQuery => _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string CreateUrl => $"/training/workouts/create?date={DateQuery}";
+    private string EditUrl(Guid id) => $"/training/workouts/edit/{id}?date={DateQuery}";
+
+    private string ActiveUrl(Guid id) => $"/training/active/{id}?date={DateQuery}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly parsed) && parsed != default ? parsed : DateOnly.FromDateTime(DateTime.Today);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_disposed) return;
+        int version = ++_loadVersion;
+        _loading = true;
+        _error = null;
+        try
+        {
+            Task<WorkoutTemplatePage> templatesTask = Templates.GetPageAsync(_page);
+            Task<WorkoutSessionItem?> activeTask = Sessions.GetActiveAsync();
+            await Task.WhenAll(templatesTask, activeTask);
+            if (_disposed || version != _loadVersion) return;
+            _items = (await templatesTask).Items;
+            _hasMore = (await templatesTask).HasMore;
+            WorkoutSessionItem? active = await activeTask;
+            if (_active?.Id != active?.Id || _active?.Revision != active?.Revision) _confirmActiveDiscard = false;
+            _active = active;
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion)
+            {
+                _items = [];
+                _active = null;
+                _hasMore = false;
+                _error = "Kunne ikke hente dine workouts. Kontrollér API-forbindelsen.";
+            }
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task DiscardActiveAsync()
+    {
+        if (_disposed || _loading || _busy || !_confirmActiveDiscard || _active is null)
+        {
+            return;
+        }
+
+        Guid id = _active.Id;
+        int revision = _active.Revision;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Sessions.DiscardAsync(id, revision);
+            if (_disposed) return;
+            _confirmActiveDiscard = false;
+            _active = null;
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            if (_disposed) return;
+            _confirmActiveDiscard = false;
+            await LoadAsync();
+            _error = "Træningen kunne ikke kasseres. Måske er den blevet ændret. Prøv igen.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task StartAsync(Guid? templateId)
+    {
+        if (_busy || _loading || _disposed || _active is not null) return;
+        DateOnly selectedDate = _date;
+        DateOnly date = DateOnly.FromDateTime(DateTime.Now);
+        _busy = true;
+        _error = null;
+        try
+        {
+            WorkoutSessionItem session = await Sessions.StartAsync(new StartWorkoutSessionRequest(templateId, date, null));
+            if (_disposed) return;
+            if (selectedDate != _date) { await LoadAsync(); return; }
+            _date = session.WorkoutDate;
+            Navigation.NavigateTo(ActiveUrl(session.Id));
+        }
+        catch (Exception)
+        {
+            if (_disposed) return;
+            await LoadAsync();
+            _error = _active is not null
+                ? "Der er allerede en igangværende træning. Vælg Fortsæt træning."
+                : "Træningen kunne ikke startes. Kontrollér forbindelsen til API'et.";
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task DuplicateAsync(Guid id)
+    {
+        if (_busy || _disposed) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Templates.DuplicateAsync(id);
+            if (_disposed) return;
+            _page = 1;
+            await LoadAsync();
+        }
+        catch (Exception)
+        {
+            if (!_disposed) _error = "Workouten kunne ikke kopieres.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync(Guid id, int revision)
+    {
+        if (_busy || _disposed || _deleteId != id) return;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Templates.DeleteAsync(id, revision);
+            if (_disposed) return;
+            _deleteId = null;
+            await LoadAsync();
+            if (_items.Count == 0 && _page > 1)
+            {
+                _page--;
+                await LoadAsync();
+            }
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed) return;
+            _deleteId = null;
+            await LoadAsync();
+            _error = "Workouten blev ændret et andet sted. Listen er opdateret; kontrollér den, før du sletter igen.";
+            _focusError = true;
+        }
+        catch (Exception)
+        {
+            if (!_disposed) _error = "Workouten kunne ikke slettes.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task PreviousAsync()
+    {
+        if (_page <= 1 || _loading || _busy) return;
+        _page--;
+        await LoadAsync();
+    }
+
+    private async Task NextAsync()
+    {
+        if (!_hasMore || _loading || _busy || _page >= 1000) return;
+        _page++;
+        await LoadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusError && !_disposed && !string.IsNullOrWhiteSpace(_error))
+        {
+            _focusError = false;
+            await _errorElement.FocusAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+}

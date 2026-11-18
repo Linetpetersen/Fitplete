@@ -130,3 +130,6 @@
     .fitplete-quick-link { font-size: 11px; }
     .fitplete-quick-links { gap: 6px; }
 }
+
+.fitplete-training-profile-link { white-space:nowrap; }
+.fitplete-training-profile-link:focus-visible { outline:2px solid #901F46; outline-offset:3px; }

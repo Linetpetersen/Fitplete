@@ -138,6 +138,58 @@ public sealed class MealApiServiceTests
         Assert.That(await new MealCatalogApiService(harness.Account).SearchAsync("  Hav & ris/+  ", 999), Is.Empty);
     }
 
+    [TestCase("da-DK")]
+    [TestCase("ar-SA")]
+    public async Task CombinedCalendar_FetchesBothRangesAndRefreshesWithoutKeepingOldUserEntries(string culture)
+    {
+        CultureInfo previous = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            DateOnly date = new(2026, 11, 17);
+            int mealReads = 0, trainingReads = 0;
+            using var harness = new Harness(request =>
+            {
+                Assert.That(request.Headers.Authorization!.Parameter, Is.EqualTo("access-one"));
+                Assert.That(request.RequestUri!.Query, Is.EqualTo("?from=2026-11-17&to=2026-11-23"));
+                if (request.RequestUri.AbsolutePath == "/api/meals")
+                {
+                    ++mealReads;
+                    return Task.FromResult(Json(mealReads == 1
+                        ? new[] { new MealEntryItem { Date = date, NameSnapshot = "Havregryn", Amount = 100,
+                            Nutrition = new MealNutritionValues { Calories = 370 } } }
+                        : Array.Empty<MealEntryItem>()));
+                }
+                Assert.That(request.RequestUri.AbsolutePath, Is.EqualTo("/api/workout-sessions/calendar"));
+                ++trainingReads;
+                return Task.FromResult(Json(trainingReads == 1
+                    ? new[] {
+                        new WorkoutCalendarEntryItem { WorkoutDate = date, Title = "Upper", Status = WorkoutSessionState.InProgress, CompletedSetCount = 1 },
+                        new WorkoutCalendarEntryItem { WorkoutDate = date, Title = "Lower", Status = WorkoutSessionState.Completed, CompletedSetCount = 3 } }
+                    : Array.Empty<WorkoutCalendarEntryItem>()));
+            });
+            await harness.Account.LoginAsync(new LoginRequest());
+            var calendar = new FitpleteCalendarDataService(new NutritionCalendarDataService(harness.Meals),
+                new WorkoutSessionApiService(harness.Account));
+
+            var entries = await calendar.GetEntriesAsync(date, date.AddDays(6));
+            Assert.That(entries, Has.Count.EqualTo(3));
+            Assert.That(entries.Single(entry => entry.Area == CalendarArea.Nutrition).Calories, Is.EqualTo(370m));
+            Assert.That(entries.Where(entry => entry.Area == CalendarArea.Training), Is.EqualTo(new[] {
+                new CalendarEntry(date, CalendarArea.Training, "Upper", "1 færdigt sæt · Igangværende"),
+                new CalendarEntry(date, CalendarArea.Training, "Lower", "3 færdige sæt · Gennemført") }));
+
+            await harness.Account.LoginAsync(new LoginRequest());
+            Assert.That(await calendar.GetEntriesAsync(date, date.AddDays(6)), Is.Empty);
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            await Assert.ThrowsAsync<OperationCanceledException>(() => calendar.GetEntriesAsync(date, date, canceled.Token));
+            Assert.That(mealReads, Is.EqualTo(2));
+            Assert.That(trainingReads, Is.EqualTo(2));
+        }
+        finally { CultureInfo.CurrentCulture = previous; }
+    }
+
     private static HttpResponseMessage Session() => Json(new LoginSessionResponse
     {
         User = new UserProfile { Id = Guid.NewGuid(), UserName = "TestUser" },

@@ -1,4 +1,5 @@
 using Fitplete.Application.Nutrition.Exceptions;
+using Fitplete.Application.Training.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -31,6 +32,11 @@ public sealed class ApiExceptionHandler : IExceptionHandler
 
             FoodAccessDeniedException => StatusCodes.Status403Forbidden,
             RecipeAccessDeniedException => StatusCodes.Status403Forbidden,
+            ExerciseAccessDeniedException => StatusCodes.Status403Forbidden,
+            WorkoutTemplateAccessDeniedException => StatusCodes.Status403Forbidden,
+            WorkoutSessionAccessDeniedException => StatusCodes.Status403Forbidden,
+            WorkoutSessionConflictException => StatusCodes.Status409Conflict,
+            WorkoutTemplateConflictException => StatusCodes.Status409Conflict,
 
             KeyNotFoundException =>
                 StatusCodes.Status404NotFound,
@@ -56,11 +62,14 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         {
             400 => exception.Message,
             401 => "Invalid credentials or session.",
+            403 when exception is ExerciseAccessDeniedException => exception.Message,
+            403 when exception is WorkoutTemplateAccessDeniedException => exception.Message,
+            403 when exception is WorkoutSessionAccessDeniedException => exception.Message,
             403 when exception is RecipeAccessDeniedException =>
                 "You can only change or delete recipes you created.",
             403 => "You can only change or delete foods you created.",
             404 => "The requested resource was not found.",
-            409 => "Email is already registered.",
+            409 => exception.Message,
             _ => "An unexpected error occurred."
         };
 

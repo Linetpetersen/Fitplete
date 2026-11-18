@@ -1,0 +1,134 @@
+@page "/training/profile"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject WorkoutSessionApiService Sessions
+
+<PageTitle>Min træningsprofil – Fitplete</PageTitle>
+
+<main class="training-profile-page">
+    <header class="training-profile-heading">
+        <h1>Min træningsprofil</h1>
+        <div class="training-profile-overview">
+            <span class="training-profile-count">Workouts <strong>@(_ready ? _total.ToString(CultureInfo.InvariantCulture) : "—")</strong></span>
+            <a class="training-profile-exercises" href="@ExercisesUrl">Øvelser <span aria-hidden="true">›</span></a>
+        </div>
+    </header>
+
+    @if (_loading && !_ready)
+    {
+        <p class="training-profile-muted">Henter dine træninger ...</p>
+    }
+    else if (_ready && _items.Count == 0)
+    {
+        <p class="training-profile-empty">Ingen afsluttede træninger endnu.</p>
+    }
+
+    <section class="training-profile-feed" aria-label="Dine gennemførte træninger">
+        @foreach (WorkoutSessionItem workout in _items)
+        {
+            <article class="training-post" @key="workout.Id">
+                <header class="training-post-header">
+                    <div>
+                        <time datetime="@workout.WorkoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)">@workout.WorkoutDate.ToString("d. MMMM yyyy", Danish)</time>
+                        <h2><a href="@DetailsUrl(workout.Id)">@workout.Title</a></h2>
+                    </div>
+                    <span class="training-post-status">Gennemført</span>
+                </header>
+                <p class="training-post-summary">
+                    @workout.CompletedSetCount færdige sæt · @workout.TotalVolumeKg.ToString("0.##", Danish) kg
+                    @if (workout.DurationSeconds.HasValue) { <span> · @WorkoutDuration.Format(workout.DurationSeconds.Value) t</span> }
+                </p>
+                @if (!string.IsNullOrWhiteSpace(workout.Notes)) { <p class="training-post-note">@workout.Notes</p> }
+                <div class="training-post-exercises">
+                    @foreach (WorkoutSessionExerciseItem exercise in workout.Exercises.OrderBy(item => item.Position).Where(item => item.Sets.Any(set => set.IsCompleted)))
+                    {
+                        <div class="training-post-exercise">
+                            <strong>@exercise.ExerciseName</strong>
+                            @if (exercise.SupersetGroup.HasValue) { <small>Supersæt @((char)('A' + exercise.SupersetGroup.Value - 1))</small> }
+                            <div class="training-post-sets">
+                                @foreach (WorkoutSessionSetItem set in exercise.Sets.OrderBy(item => item.Position).Where(item => item.IsCompleted))
+                                {
+                                    <span class="training-post-set"><b>@Marker(set, exercise.SupersetGroup.HasValue)</b> @(set.WeightKg.HasValue ? $"{set.Repetitions} × {set.WeightKg.Value.ToString("0.##", Danish)} kg" : $"{set.Repetitions} reps")</span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+                <a class="training-post-details" href="@DetailsUrl(workout.Id)">Se træning <span aria-hidden="true">›</span></a>
+            </article>
+        }
+    </section>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="training-profile-error" role="alert">@_error <button type="button" disabled="@_loading" @onclick="RetryAsync">Prøv igen</button></div>
+    }
+    @if (_ready && _hasMore)
+    {
+        <button type="button" class="training-profile-more" disabled="@_loading" @onclick="LoadMoreAsync">@(_loading ? "Henter ..." : "Vis flere træninger")</button>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
+    private DateOnly _date;
+    private int _total;
+    private int _page;
+    private int _version;
+    private bool _ready;
+    private bool _loading;
+    private bool _hasMore;
+    private bool _disposed;
+    private string? _error;
+    private List<WorkoutSessionItem> _items = [];
+    private string DateQuery => _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string ExercisesUrl => $"/training/exercises?date={DateQuery}";
+    private string DetailsUrl(Guid id) => $"/training/history/{id}?date={DateQuery}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date)
+            && date.Year is >= 2000 and <= 2100 ? date : DateOnly.FromDateTime(DateTime.Today);
+        await LoadAsync(true);
+    }
+
+    private Task LoadMoreAsync() => _loading || !_hasMore ? Task.CompletedTask : LoadAsync(false);
+    private Task RetryAsync() => LoadAsync(!_ready);
+
+    private async Task LoadAsync(bool reset)
+    {
+        if (_disposed) return;
+        int version = ++_version;
+        int requestedPage = reset ? 1 : _page + 1;
+        _loading = true;
+        _error = null;
+        if (reset) { _ready = false; _items = []; _hasMore = false; }
+        try
+        {
+            WorkoutTrainingProfile result = await Sessions.GetProfileAsync(requestedPage);
+            if (_disposed || version != _version) return;
+            _items.AddRange(result.Items.Where(item => !_items.Any(existing => existing.Id == item.Id)));
+            _total = result.TotalWorkouts;
+            _page = result.Page;
+            _hasMore = result.HasMore;
+            _ready = true;
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _version) _error = "Kunne ikke hente dine træninger. Kontrollér forbindelsen til API'et.";
+        }
+        finally { if (!_disposed && version == _version) _loading = false; }
+    }
+
+    private static string Marker(WorkoutSessionSetItem set, bool grouped) => set.SetType switch
+    {
+        WorkoutSetKind.Failure => "F", WorkoutSetKind.Drop => "D", WorkoutSetKind.Warmup => "O",
+        WorkoutSetKind.Superset => "S", _ => grouped ? "S" : (set.Position + 1).ToString(CultureInfo.InvariantCulture)
+    };
+    public void Dispose() { _disposed = true; ++_version; }
+}

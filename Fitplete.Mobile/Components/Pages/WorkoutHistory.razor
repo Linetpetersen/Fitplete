@@ -1,0 +1,122 @@
+@page "/training/history"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject WorkoutSessionApiService Sessions
+@inject NavigationManager Navigation
+
+<PageTitle>Træningshistorik – Fitplete</PageTitle>
+
+<main class="training-history-page">
+    <header class="training-history-header">
+        <h1>Træningshistorik</h1>
+        <p>Alle dine gennemførte workouts, nyeste først.</p>
+        <a href="@WorkoutsUrl">Mine workouts</a>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="training-history-error" role="alert">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Henter træningshistorik ...</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <section class="training-history-empty">
+            <h2>Ingen gennemførte træninger endnu</h2>
+            <p>Når du afslutter en workout, kan du finde den her.</p>
+            <a href="@WorkoutsUrl">Gå til Mine workouts</a>
+        </section>
+    }
+    else
+    {
+        <section class="training-history-list" aria-label="Gennemførte træninger">
+            @foreach (WorkoutSessionSummary workout in _items)
+            {
+                <a href="@($"/training/history/{workout.Id}?date={DateQuery}")" class="training-history-item" @key="workout.Id">
+                    <div>
+                        <strong>@workout.Title</strong>
+                        <small>@workout.WorkoutDate.ToString("dd. MMMM yyyy", CultureInfo.GetCultureInfo("da-DK"))</small>
+                        <span>@workout.ExerciseCount øvelser · @workout.CompletedSetCount færdige sæt
+                            @if (workout.DurationSeconds.HasValue)
+                            {
+                                <span> · @WorkoutDuration.Format(workout.DurationSeconds.Value)</span>
+                            }
+                        </span>
+                    </div>
+                    <span aria-hidden="true">›</span>
+                </a>
+            }
+        </section>
+        <nav class="training-history-pager" aria-label="Sider i træningshistorikken">
+            <button type="button" disabled="@(_loading || _page <= 1)" @onclick="() => ChangePageAsync(-1)">Forrige</button>
+            <span>Side @_page</span>
+            <button type="button" disabled="@(_loading || !_hasMore)" @onclick="() => ChangePageAsync(1)">Næste</button>
+        </nav>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private DateOnly _date;
+    private string DateQuery => _date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string WorkoutsUrl => $"/training?date={DateQuery}";
+    private int _version;
+    private bool _disposed;
+    private int _page = 1;
+    private bool _hasMore;
+    private bool _loading = true;
+    private string? _error;
+    private List<WorkoutSessionSummary> _items = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) ? date : DateOnly.FromDateTime(DateTime.Today);
+        await LoadAsync();
+    }
+
+    private async Task ChangePageAsync(int delta)
+    {
+        if (_disposed || _loading || _page + delta is < 1 or > 100000 || (delta > 0 && !_hasMore))
+        {
+            return;
+        }
+
+        _page += delta;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_disposed) return;
+        int version = ++_version;
+        _loading = true;
+        _error = null;
+        try
+        {
+            WorkoutHistoryPage result = await Sessions.GetHistoryAsync(_page);
+            if (_disposed || version != _version) return;
+            _items = result.Items;
+            _hasMore = result.HasMore;
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _version) return;
+            _items = [];
+            _hasMore = false;
+            _error = "Kunne ikke hente træningshistorikken. Kontrollér API-forbindelsen.";
+        }
+        finally
+        {
+            if (!_disposed && version == _version) _loading = false;
+        }
+    }
+
+    public void Dispose() { _disposed = true; ++_version; }
+}

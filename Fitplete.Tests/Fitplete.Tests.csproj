@@ -41,6 +41,9 @@
     <Compile Include="..\Fitplete.Mobile\Models\FoodModels.cs" Link="Mobile\FoodModels.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\FoodApiService.cs" Link="Mobile\FoodApiService.cs" />
     <Compile Include="..\Fitplete.Mobile\Models\RecipeModels.cs" Link="Mobile\RecipeModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\ExerciseModels.cs" Link="Mobile\ExerciseModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\WorkoutTemplateModels.cs" Link="Mobile\WorkoutTemplateModels.cs" />
+    <Compile Include="..\Fitplete.Mobile\Models\WorkoutSessionModels.cs" Link="Mobile\WorkoutSessionModels.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\RecipeApiService.cs" Link="Mobile\RecipeApiService.cs" />
     <Compile Include="..\Fitplete.Mobile\Models\MealModels.cs" Link="Mobile\MealModels.cs" />
     <Compile Include="..\Fitplete.Mobile\Models\CalendarEntry.cs" Link="Mobile\CalendarEntry.cs" />
@@ -51,6 +54,8 @@
     <Compile Include="..\Fitplete.Mobile\Services\NutritionGoalApiService.cs" Link="Mobile\NutritionGoalApiService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\ICalendarDataService.cs" Link="Mobile\ICalendarDataService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\NutritionCalendarDataService.cs" Link="Mobile\NutritionCalendarDataService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\WorkoutSessionApiService.cs" Link="Mobile\WorkoutSessionApiService.cs" />
+    <Compile Include="..\Fitplete.Mobile\Services\FitpleteCalendarDataService.cs" Link="Mobile\FitpleteCalendarDataService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\AccountApiService.cs" Link="Mobile\AccountApiService.cs" />
     <Compile Include="..\Fitplete.Mobile\Services\MobileAuthenticationStateProvider.cs" Link="Mobile\MobileAuthenticationStateProvider.cs" />
   </ItemGroup>

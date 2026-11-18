@@ -321,6 +321,924 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                     b.ToTable("RecipeIngredients", (string)null);
                 });
 
+            modelBuilder.Entity("Fitplete.Domain.Training.Exercise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Equipment")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("MuscleGroup")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name");
+
+                    b.HasIndex("CreatedByUserId", "Name");
+
+                    b.HasIndex("MuscleGroup", "Name");
+
+                    b.ToTable("Exercises", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000001"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Chest",
+                            Name = "Barbell Bench Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000002"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Chest",
+                            Name = "Dumbbell Bench Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000003"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Chest",
+                            Name = "Incline Dumbbell Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000004"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Chest",
+                            Name = "Cable Chest Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000005"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Lat Pulldown"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000006"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Seated Cable Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000007"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Back",
+                            Name = "Pull Up"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000008"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Back",
+                            Name = "Barbell Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000009"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Dumbbell Shoulder Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000a"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Shoulders",
+                            Name = "Cable Lateral Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000b"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Shoulders",
+                            Name = "Face Pull"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000c"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Biceps",
+                            Name = "Dumbbell Biceps Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000d"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Triceps",
+                            Name = "Cable Triceps Pushdown"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000e"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Barbell Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000000f"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Leg Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000010"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Leg Extension"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000011"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Romanian Deadlift"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000012"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Leg Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000013"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Glutes",
+                            Name = "Bulgarian Split Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000014"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Glutes",
+                            Name = "Cable Pull Through"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000015"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Glutes",
+                            Name = "Glute Kickback"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000016"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Calves",
+                            Name = "Standing Calf Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000017"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Core",
+                            Name = "Plank"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000018"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Core",
+                            Name = "Cable Crunch"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000019"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "FullBody",
+                            Name = "Deadlift"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001a"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Chest",
+                            Name = "Barbell Incline Bench Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001b"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Chest",
+                            Name = "Machine Chest Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001c"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Chest",
+                            Name = "Push Up"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001d"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Chest",
+                            Name = "Chest Dip"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001e"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Chest",
+                            Name = "Pec Deck Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000001f"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Chest",
+                            Name = "Dumbbell Chest Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000020"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Chest",
+                            Name = "Decline Bench Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000021"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Chest",
+                            Name = "Low To High Cable Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000022"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Chest",
+                            Name = "High To Low Cable Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000023"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Neutral Grip Lat Pulldown"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000024"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Single Arm Cable Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000025"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Back",
+                            Name = "Chest Supported Dumbbell Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000026"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Back",
+                            Name = "T Bar Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000027"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Back",
+                            Name = "Assisted Pull Up"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000028"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Straight Arm Pulldown"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000029"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Back",
+                            Name = "Reverse Grip Lat Pulldown"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002a"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Back",
+                            Name = "Machine Row"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002b"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Back",
+                            Name = "Chin Up"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002c"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Seated Dumbbell Shoulder Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002d"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Shoulders",
+                            Name = "Machine Shoulder Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002e"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Barbell Overhead Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000002f"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Dumbbell Lateral Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000030"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Shoulders",
+                            Name = "Reverse Pec Deck"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000031"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Dumbbell Rear Delt Fly"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000032"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Shoulders",
+                            Name = "Front Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000033"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Biceps",
+                            Name = "Incline Dumbbell Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000034"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Biceps",
+                            Name = "Hammer Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000035"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Biceps",
+                            Name = "Preacher Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000036"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Biceps",
+                            Name = "Barbell Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000037"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Biceps",
+                            Name = "Cable Biceps Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000038"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Biceps",
+                            Name = "Concentration Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000039"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Triceps",
+                            Name = "Overhead Cable Triceps Extension"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003a"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Triceps",
+                            Name = "Skull Crusher"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003b"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Triceps",
+                            Name = "Dumbbell Triceps Extension"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003c"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Triceps",
+                            Name = "Close Grip Bench Press"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003d"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Triceps",
+                            Name = "Assisted Triceps Dip"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003e"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Forearms",
+                            Name = "Wrist Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000003f"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Forearms",
+                            Name = "Reverse Wrist Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000040"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Hack Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000041"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Front Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000042"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Goblet Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000043"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Walking Lunge"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000044"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Smith Machine Squat"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000045"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Quadriceps",
+                            Name = "Step Up"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000046"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Seated Leg Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000047"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Lying Leg Curl"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000048"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Stiff Leg Deadlift"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000049"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Hamstrings",
+                            Name = "Good Morning"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004a"),
+                            Equipment = "Barbell",
+                            MuscleGroup = "Glutes",
+                            Name = "Barbell Hip Thrust"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004b"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Glutes",
+                            Name = "Glute Bridge"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004c"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Glutes",
+                            Name = "Smith Machine Reverse Lunge"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004d"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Glutes",
+                            Name = "Hip Abduction Machine"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004e"),
+                            Equipment = "Cable",
+                            MuscleGroup = "Glutes",
+                            Name = "Cable Hip Abduction"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-00000000004f"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Glutes",
+                            Name = "45 Degree Back Extension"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000050"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "Glutes",
+                            Name = "Single Leg Romanian Deadlift"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000051"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Calves",
+                            Name = "Seated Calf Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000052"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Calves",
+                            Name = "Leg Press Calf Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000053"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Core",
+                            Name = "Hanging Leg Raise"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000054"),
+                            Equipment = "Bodyweight",
+                            MuscleGroup = "Core",
+                            Name = "Reverse Crunch"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000055"),
+                            Equipment = "Machine",
+                            MuscleGroup = "Core",
+                            Name = "Abdominal Crunch Machine"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000056"),
+                            Equipment = "Other",
+                            MuscleGroup = "Core",
+                            Name = "Ab Wheel Rollout"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000057"),
+                            Equipment = "Kettlebell",
+                            MuscleGroup = "FullBody",
+                            Name = "Kettlebell Swing"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000058"),
+                            Equipment = "Dumbbell",
+                            MuscleGroup = "FullBody",
+                            Name = "Farmer Carry"
+                        },
+                        new
+                        {
+                            Id = new Guid("62db1d65-994e-4df6-b84d-000000000059"),
+                            Equipment = "Other",
+                            MuscleGroup = "FullBody",
+                            Name = "Trap Bar Deadlift"
+                        });
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("RestEndsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RestExerciseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("WorkoutDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("WorkoutTemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Status")
+                        .IsUnique()
+                        .HasFilter("[Status] = 'InProgress'");
+
+                    b.HasIndex("UserId", "WorkoutDate", "Status");
+
+                    b.ToTable("WorkoutSessions", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSessionExercise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EquipmentSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("ExerciseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExerciseNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("MuscleGroupSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RestSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int?>("SupersetGroup")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("WorkoutSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutSessionId", "Position");
+
+                    b.ToTable("WorkoutSessionExercises", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSessionSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Repetitions")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("Rpe")
+                        .HasPrecision(3, 1)
+                        .HasColumnType("decimal(3,1)");
+
+                    b.Property<string>("SetType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal?>("WeightKg")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("WorkoutSessionExerciseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutSessionExerciseId", "Position");
+
+                    b.ToTable("WorkoutSessionSets", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "UpdatedAtUtc");
+
+                    b.ToTable("WorkoutTemplates", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplateExercise", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EquipmentSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("ExerciseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExerciseNameSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("MuscleGroupSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<int>("RestSeconds")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(120);
+
+                    b.Property<int?>("SupersetGroup")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("WorkoutTemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutTemplateId", "Position");
+
+                    b.ToTable("WorkoutTemplateExercises", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplateSet", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SetType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Normal");
+
+                    b.Property<int>("TargetRepetitions")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("TargetWeightKg")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("decimal(7,2)");
+
+                    b.Property<Guid>("WorkoutTemplateExerciseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkoutTemplateExerciseId", "Position");
+
+                    b.ToTable("WorkoutTemplateSets", (string)null);
+                });
+
             modelBuilder.Entity("Fitplete.Domain.Account.RefreshSession", b =>
                 {
                     b.HasOne("Fitplete.Domain.Account.User", null)
@@ -373,9 +1291,91 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Fitplete.Domain.Training.Exercise", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Account.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSession", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Account.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSessionExercise", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Training.WorkoutSession", null)
+                        .WithMany("Exercises")
+                        .HasForeignKey("WorkoutSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSessionSet", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Training.WorkoutSessionExercise", null)
+                        .WithMany("Sets")
+                        .HasForeignKey("WorkoutSessionExerciseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplate", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Account.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplateExercise", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Training.WorkoutTemplate", null)
+                        .WithMany("Exercises")
+                        .HasForeignKey("WorkoutTemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplateSet", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Training.WorkoutTemplateExercise", null)
+                        .WithMany("Sets")
+                        .HasForeignKey("WorkoutTemplateExerciseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Fitplete.Domain.Nutrition.Recipe", b =>
                 {
                     b.Navigation("Ingredients");
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSession", b =>
+                {
+                    b.Navigation("Exercises");
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutSessionExercise", b =>
+                {
+                    b.Navigation("Sets");
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplate", b =>
+                {
+                    b.Navigation("Exercises");
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Training.WorkoutTemplateExercise", b =>
+                {
+                    b.Navigation("Sets");
                 });
 #pragma warning restore 612, 618
         }

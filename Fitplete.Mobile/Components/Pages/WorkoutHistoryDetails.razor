@@ -1,0 +1,599 @@
+@page "/training/history/{SessionId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Routing
+@using System.Globalization
+@using Fitplete.Mobile.Components.Training
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@inject WorkoutSessionApiService Sessions
+@inject NavigationManager Navigation
+
+<NavigationLock OnBeforeInternalNavigation="BeforeNavigation" />
+
+<PageTitle>Træningsdetaljer – Fitplete</PageTitle>
+
+<main class="training-details-page">
+    @if (_loading)
+    {
+        <p>Henter træningen ...</p>
+    }
+    else if (!_ready)
+    {
+        <p class="training-details-error" role="alert">Træningen kunne ikke åbnes.</p>
+        <a href="@HistoryUrl">Træningshistorik</a>
+    }
+    else
+    {
+        <header class="training-details-header">
+            <div>
+                <h1>@(_editing ? "Rediger træning" : _form.Title)</h1>
+                <p>@_form.WorkoutDate.ToString("dd. MMMM yyyy", CultureInfo.GetCultureInfo("da-DK"))</p>
+            </div>
+            <span>Gennemført</span>
+        </header>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="training-details-error" role="alert">@_error
+                @if (_conflicted) { <button type="button" @onclick="LoadAsync">Genindlæs fra server</button> }
+                @if (_pendingNavigation is not null) { <button type="button" @onclick="LeaveWithoutSaving">Forlad uden at gemme</button> }
+            </div>
+        }
+
+        <fieldset class="training-details-fields" disabled="@(_busy || _conflicted)">
+        <section class="training-details-card training-details-metadata">
+            @if (_editing)
+            {
+                <label for="past-workout-title">Titel</label>
+                <input id="past-workout-title" maxlength="150" @bind="_form.Title" @bind:event="oninput" @bind:after="MarkDirty" />
+                <label for="past-workout-date">Dato</label>
+                <input id="past-workout-date" type="date" min="2000-01-01" max="2100-12-31" @bind="_form.WorkoutDate" @bind:event="oninput" @bind:after="MarkDirty" />
+                <label for="past-workout-notes">Noter</label>
+                <textarea id="past-workout-notes" rows="2" maxlength="1000" @bind="_form.Notes" @bind:event="oninput" @bind:after="MarkDirty"></textarea>
+            }
+            else
+            {
+                <div>Færdige sæt: @_completedSets · Volumen: @_volumeKg.ToString("0.##", CultureInfo.GetCultureInfo("da-DK")) kg
+                    @if (_durationSeconds.HasValue)
+                    {
+                        <span> · Tid fra start til slut: @WorkoutDuration.Format(_durationSeconds.Value)</span>
+                    }
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_form.Notes))
+                {
+                    <p>@_form.Notes</p>
+                }
+            }
+        </section>
+
+        <section class="training-details-exercises" aria-label="Registrerede øvelser">
+            @foreach (WorkoutSessionExerciseForm exercise in _form.Exercises)
+            {
+                <article class="training-details-card" @key="exercise">
+                    <div class="training-details-exercise-header">
+                        <div>
+                            <h2>@exercise.Name</h2>
+                            @if (exercise.SupersetGroup.HasValue)
+                            {
+                                <small>Supersæt @((char)('A' + exercise.SupersetGroup.Value - 1))</small>
+                            }
+                            <small>@ExerciseLabels.Group(exercise.MuscleGroup)</small>
+                        </div>
+                        @if (_editing)
+                        {
+                            <button type="button" class="training-details-danger-link" @onclick="() => RemoveExercise(exercise)">Fjern øvelse</button>
+                        }
+                    </div>
+                    @if (_editing)
+                    {
+                        <div class="training-history-superset-tools">
+                            @if (_supersetSource == exercise.ExerciseId)
+                            {
+                                <span>Vælg en anden øvelse</span>
+                                <button type="button" @onclick="() => _supersetSource = null">Annuller</button>
+                            }
+                            else if (_supersetSource.HasValue)
+                            {
+                                <button type="button" @onclick="() => LinkSuperset(exercise)">Kobl som supersæt</button>
+                            }
+                            else if (exercise.SupersetGroup.HasValue)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Tilføj øvelse til supersæt</button>
+                                <button type="button" @onclick="() => UnlinkSuperset(exercise)">Ophæv supersæt</button>
+                            }
+                            else if (_form.Exercises.Count > 1)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Opret supersæt</button>
+                            }
+                        </div>
+                    }
+                    @if (!_editing && _progress.TryGetValue(exercise.ExerciseId, out WorkoutExerciseProgressItem? progress))
+                    {
+                        <div class="training-details-records">
+                            @if (progress.BestWeightKg.HasValue)
+                            {
+                                <small>Tidligere bedste vægt: @progress.BestWeightKg.Value.ToString("0.##", CultureInfo.GetCultureInfo("da-DK")) kg</small>
+                            }
+                            @if (progress.BestEstimatedOneRepMaxKg.HasValue) { <small>Tidligere est. 1RM: @progress.BestEstimatedOneRepMaxKg.Value.ToString("0.#", CultureInfo.GetCultureInfo("da-DK")) kg</small> }
+                            @if (SetNewRecord(exercise, progress))
+                            {
+                                <strong>PR i denne træning</strong>
+                            }
+                        </div>
+                    }
+                    @if (_editing)
+                    {
+                        <label for="@($"past-note-{exercise.ExerciseId}")">Øvelsesnote</label>
+                        <input id="@($"past-note-{exercise.ExerciseId}")" maxlength="1000" @bind="exercise.Notes" @bind:event="oninput" @bind:after="MarkDirty" />
+                    }
+                    else if (!string.IsNullOrWhiteSpace(exercise.Notes))
+                    {
+                        <p class="training-details-note">@exercise.Notes</p>
+                    }
+                    <div class="training-details-set-header">
+                        <span>Sæt/type</span><span>Kg</span><span>Reps</span><span>Færdig</span>
+                        @if (_editing)
+                        {
+                            <span></span>
+                        }
+                    </div>
+                    @foreach (WorkoutSessionSetForm set in exercise.Sets)
+                    {
+                        <div class="training-details-set-row" @key="set">
+                            @if (_editing)
+                            {
+                                <select aria-label="Sættype" @bind="set.SetType" @bind:after="MarkDirty">
+                                    <option value="@WorkoutSetKind.Normal">Normal</option>
+                                    <option value="@WorkoutSetKind.Warmup">O</option>
+                                    <option value="@WorkoutSetKind.Failure">F</option>
+                                    <option value="@WorkoutSetKind.Drop">D</option>
+                                    <option value="@WorkoutSetKind.Superset">S</option>
+                                </select>
+                                <input type="number" min="0" max="2000" step="0.01" aria-label="Kg" @bind="set.WeightText" @bind:event="oninput" @bind:after="MarkDirty" />
+                                <input type="number" min="1" max="1000" step="1" aria-label="Reps" @bind="set.RepetitionsText" @bind:event="oninput" @bind:after="MarkDirty" />
+                                <input type="checkbox" aria-label="Færdig" @bind="set.IsCompleted" @bind:after="MarkDirty" />
+                                <button type="button" aria-label="Fjern sæt" disabled="@(exercise.Sets.Count <= 1)" @onclick="() => RemoveSet(exercise, set)">×</button>
+                            }
+                            else
+                            {
+                                <strong>@SetMarker(set.SetType, exercise.Sets.IndexOf(set) + 1, exercise.SupersetGroup.HasValue)</strong>
+                                <span>@(set.WeightKg?.ToString("0.##", CultureInfo.GetCultureInfo("da-DK")) ?? "—")</span>
+                                <span>@(set.Repetitions?.ToString(CultureInfo.InvariantCulture) ?? "—")</span>
+                                <span>@(set.IsCompleted ? "✓" : "—")</span>
+                            }
+                        </div>
+                    }
+                    @if (_editing && exercise.Sets.Any(set => !set.IsValid))
+                    {
+                        <p role="alert">Angiv reps 1–1000 og kg 0–2000 med højst to decimaler. Færdige sæt kræver reps.</p>
+                    }
+                    @if (_editing)
+                    {
+                        <button type="button" class="training-details-add" disabled="@(exercise.Sets.Count >= 20)" @onclick="() => AddSet(exercise)">+ Tilføj sæt</button>
+                    }
+                </article>
+            }
+        </section>
+
+        @if (_editing)
+        {
+            <button type="button" class="training-details-add" disabled="@(_form.Exercises.Count >= 30)" @onclick="OpenExercisePickerAsync">+ Tilføj øvelse</button>
+            @if (_showExercisePicker)
+            {
+                <section class="training-details-card training-details-picker">
+                    <ExercisePicker OnSelect="AddExercise" OnClose="ClosePicker"
+                                    SelectedIds="@_form.Exercises.Select(exercise => exercise.ExerciseId).ToArray()"
+                                    Disabled="@(_busy || _conflicted || _form.Exercises.Count >= 30)" />
+                </section>
+            }
+            <section class="training-details-actions">
+                <button type="button" class="training-details-primary" disabled="@(_busy || !ValidForm)" @onclick="SaveAsync">Gem ændringer</button>
+                <button type="button" disabled="@_busy" @onclick="CancelEditAsync">Annuller</button>
+            </section>
+        }
+        else
+        {
+            <section class="training-details-actions">
+                <button type="button" @onclick="StartEditing">Rediger træning</button>
+                <button type="button" class="training-details-primary" disabled="@_busy" @onclick="RepeatAsync">Gentag workout</button>
+                <a href="@HistoryUrl">Min træningsprofil</a>
+            </section>
+            @if (_confirmDelete)
+            {
+                <section class="training-details-delete-confirm" role="group" aria-label="Bekræft sletning">
+                    <p>Slet denne gennemførte træning permanent? Skabeloner og andre træningspas bliver ikke ændret.</p>
+                    <button type="button" class="training-details-danger" disabled="@_busy" @onclick="DeleteAsync">Ja, slet træning</button>
+                    <button type="button" disabled="@_busy" @onclick="() => _confirmDelete = false">Fortryd</button>
+                </section>
+            }
+            else
+            {
+                <button type="button" class="training-details-danger" disabled="@_busy" @onclick="() => _confirmDelete = true">Slet træning</button>
+            }
+        }
+        </fieldset>
+    }
+</main>
+
+@code {
+    [Parameter] public Guid SessionId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private string DateQuery => DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date)
+        ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : _form.WorkoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string HistoryUrl => $"/training/profile?date={DateQuery}";
+    private bool _disposed;
+    private int _version;
+    private bool _conflicted;
+    private bool _dirty;
+    private bool _allowNavigation;
+    private string? _pendingNavigation;
+    private bool ValidForm => !string.IsNullOrWhiteSpace(_form.Title) && _form.Title.Trim().Length <= 150 &&
+        !(_form.Notes?.Trim().Length > 1000) && _form.WorkoutDate.Year is >= 2000 and <= 2100 &&
+        _form.Exercises.Count is >= 1 and <= 30 && _form.Exercises.All(exercise =>
+            !(exercise.Notes?.Trim().Length > 1000) && exercise.Sets.Count is >= 1 and <= 20 && exercise.Sets.All(set => set.IsValid)) &&
+        _form.Exercises.Any(exercise => exercise.Sets.Any(set => set.IsCompleted));
+    private WorkoutSessionForm _form = new();
+    private int _revision;
+    private decimal _volumeKg;
+    private int _completedSets;
+    private int? _durationSeconds;
+    private bool _loading = true;
+    private bool _ready;
+    private bool _editing;
+    private bool _busy;
+    private bool _confirmDelete;
+    private string? _error;
+    private bool _showExercisePicker;
+    private Dictionary<Guid, WorkoutExerciseProgressItem> _progress = [];
+    private Guid? _supersetSource;
+
+    private static bool SetNewRecord(WorkoutSessionExerciseForm exercise, WorkoutExerciseProgressItem progress) => WorkoutProgress.HasNewRecord(exercise, progress);
+
+    private void MarkDirty() { if (_editing) _dirty = true; }
+    private void StartEditing() { _editing = true; _confirmDelete = false; _error = null; }
+    private void ClosePicker() => _showExercisePicker = false;
+    private void BeforeNavigation(LocationChangingContext context)
+    {
+        if (_allowNavigation || !_dirty || _disposed) return;
+        context.PreventNavigation();
+        _pendingNavigation = context.TargetLocation;
+        _error = "Du har ændringer, som ikke er gemt. Gem dem, eller forlad siden uden at gemme.";
+        StateHasChanged();
+    }
+    private void LeaveWithoutSaving() { if (_pendingNavigation is null) return; _allowNavigation = true; Navigation.NavigateTo(_pendingNavigation); }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (_disposed) return;
+        int version = ++_version;
+        Guid id = SessionId;
+        ClosePicker();
+        _loading = true;
+        _ready = false;
+        _error = null;
+        try
+        {
+            WorkoutSessionItem item = await Sessions.GetAsync(id);
+            if (_disposed || version != _version) return;
+            if (item.Status != WorkoutSessionState.Completed)
+            {
+                _allowNavigation = true;
+                Navigation.NavigateTo($"/training/active/{id}?date={DateQuery}");
+                return;
+            }
+
+            _revision = item.Revision;
+            _volumeKg = item.TotalVolumeKg;
+            _completedSets = item.CompletedSetCount;
+            _durationSeconds = item.DurationSeconds;
+            _form = new WorkoutSessionForm
+            {
+                Title = item.Title,
+                Notes = item.Notes,
+                WorkoutDate = item.WorkoutDate,
+                Exercises = item.Exercises.OrderBy(exercise => exercise.Position)
+                    .Select(exercise => new WorkoutSessionExerciseForm
+                    {
+                        ExerciseId = exercise.ExerciseId,
+                        Name = exercise.ExerciseName,
+                        MuscleGroup = exercise.MuscleGroup,
+                        Equipment = exercise.Equipment,
+                        Notes = exercise.Notes,
+                        SupersetGroup = exercise.SupersetGroup,
+                        RestSeconds = exercise.RestSeconds,
+                        Sets = exercise.Sets.OrderBy(set => set.Position)
+                            .Select(set => new WorkoutSessionSetForm
+                            {
+                                WeightKg = set.WeightKg,
+                                Repetitions = set.Repetitions,
+                                SetType = set.SetType,
+                                IsCompleted = set.IsCompleted
+                            }).ToList()
+                    }).ToList()
+            };
+            _editing = false;
+            _dirty = false;
+            _conflicted = false;
+            _pendingNavigation = null;
+            _confirmDelete = false;
+            _ready = true;
+            _progress = [];
+            try
+            {
+                List<WorkoutExerciseProgressItem> progress = await Sessions.GetProgressAsync(id);
+                if (_disposed || version != _version) return;
+                _progress = progress.ToDictionary(value => value.ExerciseId);
+            }
+            catch (Exception)
+            {
+                if (!_disposed && version == _version) _progress = [];
+            }
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _version) _error = "Træningen kunne ikke hentes.";
+        }
+        finally
+        {
+            if (!_disposed && version == _version) _loading = false;
+        }
+    }
+
+    private static string SetMarker(WorkoutSetKind kind, int index, bool inSuperset = false)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "F",
+            WorkoutSetKind.Drop => "D",
+            WorkoutSetKind.Superset => "S",
+            WorkoutSetKind.Warmup => "O",
+            _ => inSuperset ? "S" : index.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private void AddSet(WorkoutSessionExerciseForm exercise)
+    {
+        if (exercise.Sets.Count >= 20)
+        {
+            return;
+        }
+
+        exercise.Sets.Add(new WorkoutSessionSetForm { Repetitions = 10, IsCompleted = true });
+        MarkDirty();
+    }
+
+    private void RemoveSet(WorkoutSessionExerciseForm exercise, WorkoutSessionSetForm set)
+    {
+        if (exercise.Sets.Count > 1)
+        {
+            exercise.Sets.Remove(set);
+            MarkDirty();
+        }
+    }
+
+    private void RemoveExercise(WorkoutSessionExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        _form.Exercises.Remove(exercise);
+        MarkDirty();
+        if (group.HasValue)
+        {
+            List<WorkoutSessionExerciseForm> remaining = _form.Exercises
+                .Where(item => item.SupersetGroup == group).ToList();
+            if (remaining.Count < 2)
+            {
+                foreach (WorkoutSessionExerciseForm member in remaining)
+                {
+                    member.SupersetGroup = null;
+                }
+            }
+        }
+    }
+
+    private void UnlinkSuperset(WorkoutSessionExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        exercise.SupersetGroup = null;
+        NormalizeSupersets(group);
+        MarkDirty();
+    }
+
+    private void NormalizeSupersets(int? group)
+    {
+        if (!group.HasValue)
+        {
+            return;
+        }
+
+        List<WorkoutSessionExerciseForm> members = _form.Exercises
+            .Where(exercise => exercise.SupersetGroup == group).ToList();
+        if (members.Count < 2)
+        {
+            foreach (WorkoutSessionExerciseForm member in members)
+            {
+                member.SupersetGroup = null;
+            }
+        }
+    }
+
+    private void LinkSuperset(WorkoutSessionExerciseForm partner)
+    {
+        WorkoutSessionExerciseForm? source = _form.Exercises
+            .FirstOrDefault(exercise => exercise.ExerciseId == _supersetSource);
+        _supersetSource = null;
+        if (source is null || source == partner)
+        {
+            return;
+        }
+
+        int? previous = partner.SupersetGroup;
+        int? group = source.SupersetGroup;
+        if (!group.HasValue)
+        {
+            HashSet<int> used = _form.Exercises.Where(exercise => exercise.SupersetGroup.HasValue)
+                .Select(exercise => exercise.SupersetGroup!.Value).ToHashSet();
+            group = Enumerable.Range(1, 10).FirstOrDefault(value => !used.Contains(value));
+            if (group == 0)
+            {
+                _error = "Du kan højst oprette 10 supersæt.";
+                return;
+            }
+        }
+
+        source.SupersetGroup = group;
+        partner.SupersetGroup = group;
+        NormalizeSupersets(previous);
+        MarkDirty();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_disposed || _busy || _conflicted || !_editing || !ValidForm)
+        {
+            return;
+        }
+
+        int version = _version;
+        Guid id = SessionId;
+        _busy = true;
+        _error = null;
+        try
+        {
+            var request = new SaveWorkoutSessionRequest(
+                _revision, _form.Title, _form.Notes, _form.WorkoutDate, null,
+                _form.Exercises.Select(exercise => new SaveWorkoutSessionExerciseRequest(
+                    exercise.ExerciseId, exercise.Notes,
+                    exercise.Sets.Select(set => new SaveWorkoutSessionSetRequest(
+                        set.Repetitions, set.WeightKg, set.SetType, set.IsCompleted)).ToList(),
+                    exercise.SupersetGroup, exercise.RestSeconds))
+                    .ToList());
+            await Sessions.EditCompletedAsync(id, request);
+            if (_disposed || version != _version) return;
+            _dirty = false;
+            _busy = false;
+            await LoadAsync();
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed || version != _version) return;
+            _conflicted = true;
+            _error = "Træningen er ændret et andet sted. Genindlæs fra serveren før du fortsætter.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _version) return;
+            _error = "Ændringerne kunne ikke gemmes. De er stadig på siden. Kontrollér felter og forbindelse.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task CancelEditAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task RepeatAsync()
+    {
+        if (_disposed || _busy)
+        {
+            return;
+        }
+
+        int version = _version;
+        Guid id = SessionId;
+        _busy = true;
+        _error = null;
+        try
+        {
+            WorkoutSessionItem started = await Sessions.RepeatAsync(id, DateOnly.FromDateTime(DateTime.Now));
+            if (_disposed || version != _version) return;
+            _allowNavigation = true;
+            Navigation.NavigateTo($"/training/active/{started.Id}?date={started.WorkoutDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}");
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _version) return;
+            _error = "Kunne ikke starte en ny workout. Afslut eller kassér en eventuel igangværende træning først.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_disposed || _busy || !_confirmDelete)
+        {
+            return;
+        }
+
+        int version = _version;
+        Guid id = SessionId;
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Sessions.DeleteCompletedAsync(id, _revision);
+            if (_disposed || version != _version) return;
+            _allowNavigation = true;
+            Navigation.NavigateTo(HistoryUrl);
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (_disposed || version != _version) return;
+            _confirmDelete = false;
+            _conflicted = true;
+            _error = "Træningen er ændret et andet sted. Genindlæs før du sletter den.";
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _version) return;
+            _confirmDelete = false;
+            _error = "Træningen kunne ikke slettes. Genindlæs siden ved samtidige ændringer.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private Task OpenExercisePickerAsync()
+    {
+        _showExercisePicker = true;
+        return Task.CompletedTask;
+    }
+
+    private void AddExercise(ExerciseItem exercise)
+    {
+        if (_form.Exercises.Count >= 30 ||
+            _form.Exercises.Any(existing => existing.ExerciseId == exercise.Id))
+        {
+            return;
+        }
+
+        _form.Exercises.Add(new WorkoutSessionExerciseForm
+        {
+            ExerciseId = exercise.Id,
+            Name = exercise.Name,
+            MuscleGroup = exercise.MuscleGroup,
+            Equipment = exercise.Equipment,
+            Sets = [new WorkoutSessionSetForm { Repetitions = 10, IsCompleted = true }]
+        });
+        ClosePicker();
+        MarkDirty();
+    }
+
+    public void Dispose() { _disposed = true; ++_version; }
+}

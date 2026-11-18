@@ -86,7 +86,6 @@
         <section class="date-hero" aria-label="Valgt dato">
             <span class="date-eyebrow">@(_selectedDate == Today ? "I dag" : "Din kalender")</span>
             <h1>@FormatFullDate(_selectedDate)</h1>
-            <p>Din madplan, træning, cyklus og vaner på ét sted.</p>
         </section>
 
         <section class="calendar-surface week-surface" aria-label="Ugekalender">
@@ -178,8 +177,7 @@
             }
             else
             {
-                <details class="preview-disclosure">
-                    <summary class="entry-row entry-preview preview-summary">
+                <a class="entry-row entry-preview preview-summary" href="@DayUrl("training")">
                         <strong class="preview-name">
                             @trainingEntries[0].Title
                             @if (trainingEntries.Count > 1)
@@ -191,17 +189,7 @@
                         {
                             <span class="preview-secondary">@trainingEntries[0].Details</span>
                         }
-                    </summary>
-                    @if (trainingEntries.Count > 1)
-                    {
-                        <div class="preview-more-entries">
-                            @foreach (CalendarEntry entry in trainingEntries.Skip(1))
-                            {
-                                <div class="entry-row"><strong>@entry.Title</strong><span>@entry.Details</span></div>
-                            }
-                        </div>
-                    }
-                </details>
+                    </a>
             }
             <a class="card-link" href="@DayUrl("training")">Åbn træninger <span aria-hidden="true">›</span></a>
         </section>

@@ -1,6 +1,7 @@
-﻿using Fitplete.Domain.Account;
+using Fitplete.Domain.Account;
 using Fitplete.Domain.Nutrition;
 using Fitplete.Domain.Nutrition.Meals;
+using Fitplete.Domain.Training;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fitplete.Infrastructure.Persistence;
@@ -20,6 +21,13 @@ public sealed class FitpleteDbContext : DbContext
     public DbSet<RecipeIngredient> RecipeIngredients { get; set; } = null!;
     public DbSet<MealEntry> MealEntries { get; set; } = null!;
     public DbSet<NutritionGoal> NutritionGoals { get; set; } = null!;
+    public DbSet<Exercise> Exercises { get; set; } = null!;
+    public DbSet<WorkoutTemplate> WorkoutTemplates { get; set; } = null!;
+    public DbSet<WorkoutTemplateExercise> WorkoutTemplateExercises { get; set; } = null!;
+    public DbSet<WorkoutTemplateSet> WorkoutTemplateSets { get; set; } = null!;
+    public DbSet<WorkoutSession> WorkoutSessions { get; set; } = null!;
+    public DbSet<WorkoutSessionExercise> WorkoutSessionExercises { get; set; } = null!;
+    public DbSet<WorkoutSessionSet> WorkoutSessionSets { get; set; } = null!;
 
 
     protected override void OnModelCreating(
@@ -102,6 +110,227 @@ public sealed class FitpleteDbContext : DbContext
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
+        });
+
+        modelBuilder.Entity<WorkoutSession>(entity =>
+        {
+            entity.ToTable("WorkoutSessions");
+            entity.HasKey(session => session.Id);
+            entity.Property(session => session.Id).ValueGeneratedNever();
+            entity.Property(session => session.Title).HasMaxLength(150).IsRequired();
+            entity.Property(session => session.Notes).HasMaxLength(1000);
+            entity.Property(session => session.WorkoutDate).HasColumnType("date");
+            entity.Property(session => session.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.Property(session => session.StartedAtUtc).HasColumnType("datetime2");
+            entity.Property(session => session.UpdatedAtUtc).HasColumnType("datetime2");
+            entity.Property(session => session.CompletedAtUtc).HasColumnType("datetime2");
+            entity.Property(session => session.RestEndsAtUtc).HasColumnType("datetime2");
+            entity.Property(session => session.RestExerciseId);
+            entity.Property(session => session.Revision).IsConcurrencyToken();
+            entity.HasIndex(session => new { session.UserId, session.WorkoutDate, session.Status });
+            entity.HasIndex(session => new { session.UserId, session.Status })
+                .IsUnique().HasFilter("[Status] = 'InProgress'");
+            entity.HasOne<User>().WithMany().HasForeignKey(session => session.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(session => session.Exercises).WithOne()
+                .HasForeignKey(exercise => exercise.WorkoutSessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(session => session.Exercises)
+                .HasField("_exercises").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<WorkoutSessionExercise>(entity =>
+        {
+            entity.ToTable("WorkoutSessionExercises");
+            entity.Property(exercise => exercise.SupersetGroup);
+            entity.Property(exercise => exercise.RestSeconds).HasDefaultValue(WorkoutRestDuration.DefaultSeconds);
+            entity.HasKey(exercise => exercise.Id);
+            entity.Property(exercise => exercise.Id).ValueGeneratedNever();
+            entity.Property(exercise => exercise.ExerciseNameSnapshot).HasMaxLength(150).IsRequired();
+            entity.Property(exercise => exercise.MuscleGroupSnapshot)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(exercise => exercise.EquipmentSnapshot)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(exercise => exercise.Notes).HasMaxLength(1000);
+            entity.HasIndex(exercise => new { exercise.WorkoutSessionId, exercise.Position });
+            entity.HasMany(exercise => exercise.Sets).WithOne()
+                .HasForeignKey(set => set.WorkoutSessionExerciseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(exercise => exercise.Sets)
+                .HasField("_sets").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<WorkoutSessionSet>(entity =>
+        {
+            entity.ToTable("WorkoutSessionSets");
+            entity.HasKey(set => set.Id);
+            entity.Property(set => set.Id).ValueGeneratedNever();
+            entity.Property(set => set.WeightKg).HasPrecision(7, 2);
+            entity.Property(set => set.Rpe).HasPrecision(3, 1);
+            entity.Property(set => set.SetType)
+                .HasConversion<string>().HasMaxLength(20).IsRequired();
+            entity.HasIndex(set => new { set.WorkoutSessionExerciseId, set.Position });
+        });
+
+        modelBuilder.Entity<WorkoutTemplate>(entity =>
+        {
+            entity.ToTable("WorkoutTemplates");
+            entity.HasKey(template => template.Id);
+            entity.Property(template => template.Id).ValueGeneratedNever();
+            entity.Property(template => template.Title).HasMaxLength(150).IsRequired();
+            entity.Property(template => template.Notes).HasMaxLength(1000);
+            entity.Property(template => template.CreatedAtUtc).HasColumnType("datetime2");
+            entity.Property(template => template.UpdatedAtUtc).HasColumnType("datetime2");
+            entity.Property(template => template.Revision).HasDefaultValue(1).IsConcurrencyToken();
+            entity.HasIndex(template => new { template.UserId, template.UpdatedAtUtc });
+            entity.HasOne<User>().WithMany().HasForeignKey(template => template.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(template => template.Exercises).WithOne()
+                .HasForeignKey(exercise => exercise.WorkoutTemplateId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(template => template.Exercises)
+                .HasField("_exercises").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<WorkoutTemplateExercise>(entity =>
+        {
+            entity.ToTable("WorkoutTemplateExercises");
+            entity.Property(exercise => exercise.SupersetGroup);
+            entity.Property(exercise => exercise.RestSeconds).HasDefaultValue(WorkoutRestDuration.DefaultSeconds);
+            entity.HasKey(exercise => exercise.Id);
+            entity.Property(exercise => exercise.Id).ValueGeneratedNever();
+            entity.Property(exercise => exercise.ExerciseNameSnapshot).HasMaxLength(150).IsRequired();
+            entity.Property(exercise => exercise.MuscleGroupSnapshot)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(exercise => exercise.EquipmentSnapshot)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.HasIndex(exercise => new { exercise.WorkoutTemplateId, exercise.Position });
+            entity.HasMany(exercise => exercise.Sets).WithOne()
+                .HasForeignKey(set => set.WorkoutTemplateExerciseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.Navigation(exercise => exercise.Sets)
+                .HasField("_sets").UsePropertyAccessMode(PropertyAccessMode.Field);
+        });
+
+        modelBuilder.Entity<WorkoutTemplateSet>(entity =>
+        {
+            entity.ToTable("WorkoutTemplateSets");
+            entity.HasKey(set => set.Id);
+            entity.Property(set => set.Id).ValueGeneratedNever();
+            entity.Property(set => set.TargetWeightKg).HasPrecision(7, 2);
+            entity.Property(set => set.SetType).HasConversion<string>().HasMaxLength(20)
+                .HasDefaultValue(WorkoutSetType.Normal).HasSentinel(WorkoutSetType.Normal).IsRequired();
+            entity.HasIndex(set => new { set.WorkoutTemplateExerciseId, set.Position });
+        });
+
+        modelBuilder.Entity<Exercise>(entity =>
+        {
+            entity.ToTable("Exercises");
+            entity.HasKey(exercise => exercise.Id);
+            entity.Property(exercise => exercise.Id).ValueGeneratedNever();
+            entity.Property(exercise => exercise.Name).HasMaxLength(150).IsRequired();
+            entity.Property(exercise => exercise.MuscleGroup)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(exercise => exercise.Equipment)
+                .HasConversion<string>().HasMaxLength(30).IsRequired();
+            entity.Property(exercise => exercise.Notes).HasMaxLength(500);
+            entity.Property(exercise => exercise.CreatedByUserId).IsRequired(false);
+            entity.HasIndex(exercise => exercise.Name);
+            entity.HasIndex(exercise => new { exercise.CreatedByUserId, exercise.Name });
+            entity.HasIndex(exercise => new { exercise.MuscleGroup, exercise.Name });
+            entity.HasOne<User>().WithMany().HasForeignKey(exercise => exercise.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasData(
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000001"), Name = "Barbell Bench Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000002"), Name = "Dumbbell Bench Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000003"), Name = "Incline Dumbbell Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000004"), Name = "Cable Chest Fly", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000005"), Name = "Lat Pulldown", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000006"), Name = "Seated Cable Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000007"), Name = "Pull Up", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000008"), Name = "Barbell Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000009"), Name = "Dumbbell Shoulder Press", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000a"), Name = "Cable Lateral Raise", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000b"), Name = "Face Pull", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000c"), Name = "Dumbbell Biceps Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000d"), Name = "Cable Triceps Pushdown", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000e"), Name = "Barbell Squat", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000000f"), Name = "Leg Press", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000010"), Name = "Leg Extension", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000011"), Name = "Romanian Deadlift", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000012"), Name = "Leg Curl", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000013"), Name = "Bulgarian Split Squat", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000014"), Name = "Cable Pull Through", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000015"), Name = "Glute Kickback", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000016"), Name = "Standing Calf Raise", MuscleGroup = MuscleGroup.Calves, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000017"), Name = "Plank", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000018"), Name = "Cable Crunch", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000019"), Name = "Deadlift", MuscleGroup = MuscleGroup.FullBody, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001a"), Name = "Barbell Incline Bench Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001b"), Name = "Machine Chest Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001c"), Name = "Push Up", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001d"), Name = "Chest Dip", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001e"), Name = "Pec Deck Fly", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000001f"), Name = "Dumbbell Chest Fly", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000020"), Name = "Decline Bench Press", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000021"), Name = "Low To High Cable Fly", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000022"), Name = "High To Low Cable Fly", MuscleGroup = MuscleGroup.Chest, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000023"), Name = "Neutral Grip Lat Pulldown", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000024"), Name = "Single Arm Cable Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000025"), Name = "Chest Supported Dumbbell Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000026"), Name = "T Bar Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000027"), Name = "Assisted Pull Up", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000028"), Name = "Straight Arm Pulldown", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000029"), Name = "Reverse Grip Lat Pulldown", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002a"), Name = "Machine Row", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002b"), Name = "Chin Up", MuscleGroup = MuscleGroup.Back, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002c"), Name = "Seated Dumbbell Shoulder Press", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002d"), Name = "Machine Shoulder Press", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002e"), Name = "Barbell Overhead Press", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000002f"), Name = "Dumbbell Lateral Raise", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000030"), Name = "Reverse Pec Deck", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000031"), Name = "Dumbbell Rear Delt Fly", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000032"), Name = "Front Raise", MuscleGroup = MuscleGroup.Shoulders, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000033"), Name = "Incline Dumbbell Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000034"), Name = "Hammer Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000035"), Name = "Preacher Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000036"), Name = "Barbell Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000037"), Name = "Cable Biceps Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000038"), Name = "Concentration Curl", MuscleGroup = MuscleGroup.Biceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000039"), Name = "Overhead Cable Triceps Extension", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003a"), Name = "Skull Crusher", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003b"), Name = "Dumbbell Triceps Extension", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003c"), Name = "Close Grip Bench Press", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003d"), Name = "Assisted Triceps Dip", MuscleGroup = MuscleGroup.Triceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003e"), Name = "Wrist Curl", MuscleGroup = MuscleGroup.Forearms, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000003f"), Name = "Reverse Wrist Curl", MuscleGroup = MuscleGroup.Forearms, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000040"), Name = "Hack Squat", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000041"), Name = "Front Squat", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000042"), Name = "Goblet Squat", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000043"), Name = "Walking Lunge", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000044"), Name = "Smith Machine Squat", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000045"), Name = "Step Up", MuscleGroup = MuscleGroup.Quadriceps, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000046"), Name = "Seated Leg Curl", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000047"), Name = "Lying Leg Curl", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000048"), Name = "Stiff Leg Deadlift", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000049"), Name = "Good Morning", MuscleGroup = MuscleGroup.Hamstrings, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004a"), Name = "Barbell Hip Thrust", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Barbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004b"), Name = "Glute Bridge", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004c"), Name = "Smith Machine Reverse Lunge", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004d"), Name = "Hip Abduction Machine", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004e"), Name = "Cable Hip Abduction", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Cable, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-00000000004f"), Name = "45 Degree Back Extension", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000050"), Name = "Single Leg Romanian Deadlift", MuscleGroup = MuscleGroup.Glutes, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000051"), Name = "Seated Calf Raise", MuscleGroup = MuscleGroup.Calves, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000052"), Name = "Leg Press Calf Raise", MuscleGroup = MuscleGroup.Calves, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000053"), Name = "Hanging Leg Raise", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000054"), Name = "Reverse Crunch", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Bodyweight, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000055"), Name = "Abdominal Crunch Machine", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Machine, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000056"), Name = "Ab Wheel Rollout", MuscleGroup = MuscleGroup.Core, Equipment = EquipmentType.Other, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000057"), Name = "Kettlebell Swing", MuscleGroup = MuscleGroup.FullBody, Equipment = EquipmentType.Kettlebell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000058"), Name = "Farmer Carry", MuscleGroup = MuscleGroup.FullBody, Equipment = EquipmentType.Dumbbell, CreatedByUserId = (Guid?)null, Notes = (string?)null },
+                new { Id = Guid.Parse("62db1d65-994e-4df6-b84d-000000000059"), Name = "Trap Bar Deadlift", MuscleGroup = MuscleGroup.FullBody, Equipment = EquipmentType.Other, CreatedByUserId = (Guid?)null, Notes = (string?)null });
         });
 
         modelBuilder.Entity<Food>(entity =>

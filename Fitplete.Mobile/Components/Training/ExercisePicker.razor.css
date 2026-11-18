@@ -1,0 +1,17 @@
+.exercise-picker { display:grid; gap:.55rem; min-width:0; color:#32252B; }
+.exercise-picker-heading { display:flex; justify-content:space-between; align-items:center; gap:.6rem; }
+.exercise-picker-heading h2 { margin:0; color:#901F46; font-size:1.1rem; }
+.exercise-picker label { color:#674954; font-size:.83rem; font-weight:650; }
+.exercise-picker input,.exercise-picker select { width:100%; box-sizing:border-box; min-width:0; border:1px solid #EBCDD8; background:white; color:#32252B; border-radius:.65rem; padding:.7rem; font:inherit; }
+.exercise-picker input:focus,.exercise-picker select:focus { outline:2px solid #901F4630; border-color:#901F46; }
+.exercise-picker-list { display:grid; gap:.4rem; }
+.exercise-picker-row { display:flex; align-items:center; justify-content:space-between; gap:.7rem; padding:.7rem; border:1px solid #EBCDD8; background:white; border-radius:.65rem; min-width:0; }
+.exercise-picker-row > div { min-width:0; overflow-wrap:anywhere; }
+.exercise-picker-row strong { display:block; font-size:.88rem; }
+.exercise-picker-row small { display:block; color:#76616B; font-size:.76rem; margin-top:.2rem; }
+.exercise-picker button,.exercise-picker a { border:1px solid #EBCDD8; border-radius:.6rem; background:#FFF7F9; color:#901F46; padding:.55rem .65rem; font:inherit; font-size:.82rem; font-weight:650; text-decoration:none; }
+.exercise-picker-row button,.exercise-picker-row a { flex-shrink:0; }
+.exercise-picker button:disabled { opacity:.5; }
+.exercise-picker-more { justify-self:center; margin-top:.5rem; }
+.exercise-picker-error { color:#912244; background:#FFEEF3; border-radius:.7rem; padding:.7rem; margin:0; }
+.exercise-picker-hint { color:#76616B; font-size:.85rem; margin:.4rem 0; }

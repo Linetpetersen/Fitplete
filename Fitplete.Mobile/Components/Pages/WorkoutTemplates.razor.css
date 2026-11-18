@@ -1,0 +1,45 @@
+.workout-templates-page { max-width: 760px; margin: 0 auto; padding: 1rem 18px 2.5rem; color: #32252B; }
+.workout-templates-heading { display:flex; justify-content:space-between; align-items:center; gap: .85rem; flex-wrap:wrap; }
+.workout-templates-heading h1 { margin:0; font-size:1.7rem; font-weight:750; color:#901F46; }
+.workout-templates-heading p { margin:.3rem 0; color:#6F5B63; font-size:.88rem; }
+.workout-btn-primary { display:inline-block; text-decoration:none; border:0; background:#901F46; color:white !important; padding:.75rem 1rem; font-weight:650; border-radius:.8rem; }
+.workout-nav-link { margin:1.1rem 0; }
+.workout-nav-link a { color:#901F46; font-size:.9rem; font-weight:650; }
+.workout-list { display:grid; gap:.75rem; margin-top:1.1rem; }
+.workout-list-item { display:flex; flex-direction:column; gap:.7rem; background:white; border:1px solid #EBCDD8; border-radius:.95rem; padding:1rem; }
+.workout-list-info h2 { font-size:1rem; margin:0 0 .3rem; color:#32252B; }
+.workout-list-info,.workout-active-banner,.workout-history-link { min-width:0; overflow-wrap:anywhere; }
+.workout-list-info p { margin:.2rem 0; font-size:.85rem; color:#6F5B63; }
+.workout-list-info .workout-muted { font-size:.75rem; }
+.workout-list-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.workout-list-actions a,.workout-list-actions button { border:1px solid #EBCDD8; border-radius:.65rem; padding:.48rem .65rem; color:#901F46; background:white; font-size:.84rem; text-decoration:none; font-weight:650; }
+.workout-list-actions .danger { color:#9A234A; }
+.workout-list-actions button:disabled { opacity:.5; }
+.workout-empty { background:white; padding:1.4rem; border:1px solid #EBCDD8; border-radius:.95rem; display:grid; gap:.9rem; justify-items:start; }
+.workout-empty p { margin:0; color:#6F5B63; }
+.workout-error { color:#95243F; padding:.8rem; border-radius:.7rem; background:#FFF0F4; }
+.workout-pagination { display:flex; align-items:center; justify-content:center; gap:.85rem; margin-top:1rem; }
+.workout-pagination button { background:white; border:1px solid #EBCDD8; border-radius:.6rem; padding:.55rem .7rem; color:#901F46; }
+.workout-pagination button:disabled { opacity:.5; }
+
+.workout-start-actions { display:flex; gap:.55rem; flex-wrap:wrap; align-items:center; }
+.workout-start-actions button { font:inherit; cursor:pointer; }
+.workout-btn-secondary { background:white; border:1px solid #EBCDD8; border-radius:.8rem; padding:.72rem .95rem; color:#901F46; font-weight:650; text-decoration:none; }
+.workout-start-button { color:white !important; background:#901F46 !important; border-color:#901F46 !important; }
+.workout-start-button:disabled,.workout-btn-primary:disabled { opacity:.55; cursor:not-allowed; }
+.workout-active-banner { background:#F7E7ED; border:1px solid #E6BDCC; border-radius:.9rem; padding:1rem; margin-top:1rem; display:grid; gap:.65rem; align-items:start; }
+.workout-active-banner span { color:#6F5B63; font-size:.85rem; }
+.workout-active-banner a { justify-self:start; }
+.workout-day-history { margin-top:1.5rem; display:grid; gap:.65rem; }
+.workout-day-history h2 { margin:0; font-size:1.05rem; color:#901F46; }
+.workout-day-history p { color:#6F5B63; font-size:.86rem; }
+.workout-history-link { padding:.9rem 1rem; background:white; border:1px solid #EBCDD8; border-radius:.85rem; text-decoration:none; display:grid; gap:.2rem; color:#32252B; }
+.workout-history-link span { color:#6F5B63; font-size:.82rem; }
+
+.workout-discard-confirm { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; }
+.workout-discard-confirm p { width:100%; margin:0; color:#6F5B63; font-size:.84rem; }
+.workout-danger-button { justify-self:start; background:#FFF8FA; color:#A42A4C; border:1px solid #D99CAB; border-radius:.7rem; padding:.65rem .85rem; font:inherit; font-weight:650; cursor:pointer; }
+.workout-discard-confirm button { background:white; color:#901F46; border:1px solid #D99CAB; border-radius:.7rem; padding:.65rem .85rem; font:inherit; }
+.workout-discard-confirm .workout-danger-button { color:#A42A4C; }
+.workout-discard-confirm button:disabled { opacity:.55; }
+.workout-nav-link { display:flex; flex-wrap:wrap; gap:.7rem; }

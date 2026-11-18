@@ -1,0 +1,153 @@
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@inject ExerciseApiService ExerciseApi
+@inject AccountApiService Account
+
+<div class="exercise-picker" aria-label="Øvelser">
+    @if (ShowHeading || OnClose.HasDelegate)
+    {
+        <div class="exercise-picker-heading">
+            @if (ShowHeading) { <h2>Øvelser</h2> }
+            @if (OnClose.HasDelegate) { <button type="button" @onclick="OnClose">Luk</button> }
+        </div>
+    }
+    <label for="@(_id + "-search")">Søg øvelser</label>
+    <input id="@(_id + "-search")" type="search" placeholder="Søg på navn (mindst 2 tegn)"
+           @bind="_search" @bind:event="oninput" @bind:after="SearchChangedAsync" />
+    <label for="@(_id + "-group")">Muskelgruppe</label>
+    <select id="@(_id + "-group")" @bind="_group" @bind:after="ResetAsync">
+        <option value="">Alle muskelgrupper</option>
+        @foreach (MuscleGroupOption group in Enum.GetValues<MuscleGroupOption>())
+        {
+            <option value="@group">@ExerciseLabels.Group(group)</option>
+        }
+    </select>
+    @if (_error is not null)
+    {
+        <p class="exercise-picker-error" role="alert">@_error</p>
+        <button type="button" @onclick="() => LoadAsync(_items.Count > 0)">Prøv igen</button>
+    }
+    @if (_loading) { <p class="exercise-picker-hint" role="status">Henter øvelser ...</p> }
+    @if (_search.Trim().Length == 1)
+    {
+        <p class="exercise-picker-hint">Skriv mindst 2 tegn for at søge.</p>
+    }
+    else if (!_loading && _error is null && _items.Count == 0)
+    {
+        <p class="exercise-picker-hint">Ingen øvelser fundet.</p>
+    }
+    <div class="exercise-picker-list">
+        @foreach (ExerciseItem exercise in _items)
+        {
+            <div class="exercise-picker-row" @key="exercise.Id">
+                <div>
+                    <strong>@exercise.Name</strong>
+                    <small>@ExerciseLabels.Group(exercise.MuscleGroup) · @ExerciseLabels.Equipment(exercise.Equipment)</small>
+                </div>
+                @if (OnSelect.HasDelegate)
+                {
+                    <button type="button" disabled="@(Disabled || SelectedIds.Contains(exercise.Id))" @onclick="() => SelectAsync(exercise)">
+                        @(SelectedIds.Contains(exercise.Id) ? "Tilføjet" : "Tilføj")
+                    </button>
+                }
+                else if (Account.CurrentUser is { } user && exercise.CreatedByUserId == user.Id)
+                {
+                    <a href="@EditUrl(exercise.Id)">Rediger</a>
+                }
+            </div>
+        }
+    </div>
+    @if (_hasMore && _error is null)
+    {
+        <button type="button" class="exercise-picker-more" disabled="@(_loading || _page >= 1000)" @onclick="() => LoadAsync(true)">Vis flere øvelser</button>
+    }
+</div>
+
+@code {
+    [Parameter] public EventCallback<ExerciseItem> OnSelect { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public IReadOnlyCollection<Guid> SelectedIds { get; set; } = Array.Empty<Guid>();
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ShowHeading { get; set; } = true;
+    [Parameter] public DateOnly Date { get; set; }
+    private readonly string _id = "exercise-picker-" + Guid.NewGuid().ToString("N");
+    private string _search = string.Empty;
+    private MuscleGroupOption? _group;
+    private List<ExerciseItem> _items = [];
+    private int _page;
+    private bool _loading;
+    private bool _hasMore;
+    private bool _disposed;
+    private int _version;
+    private string? _error;
+    private CancellationTokenSource? _delay;
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private string EditUrl(Guid id) => $"/training/exercises/edit/{id}?date={Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+
+    private async Task SelectAsync(ExerciseItem exercise)
+    {
+        if (!Disabled && !_disposed && !SelectedIds.Contains(exercise.Id)) await OnSelect.InvokeAsync(exercise);
+    }
+
+    private Task ResetAsync()
+    {
+        _delay?.Cancel();
+        return LoadAsync();
+    }
+
+    private async Task SearchChangedAsync()
+    {
+        _delay?.Cancel();
+        _delay?.Dispose();
+        _delay = new CancellationTokenSource();
+        CancellationToken token = _delay.Token;
+        ++_version;
+        _items = [];
+        _hasMore = false;
+        _error = null;
+        _loading = true;
+        try
+        {
+            await Task.Delay(350, token);
+            if (!_disposed && !token.IsCancellationRequested) await LoadAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadAsync(bool append = false)
+    {
+        if (_disposed || (append && (_loading || !_hasMore || _page >= 1000))) return;
+        int version = ++_version;
+        int requestedPage = append ? _page + 1 : 1;
+        _loading = true;
+        _error = null;
+        if (!append) { _items = []; _hasMore = false; }
+        try
+        {
+            ExerciseSearchPage results = await ExerciseApi.GetLibraryAsync(_search, _group, requestedPage);
+            if (_disposed || version != _version) return;
+            _items = append ? _items.Concat(results.Items).DistinctBy(item => item.Id).ToList() : results.Items;
+            _page = requestedPage;
+            _hasMore = results.HasMore;
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _version) _error = "Kunne ikke hente øvelser. Kontrollér forbindelsen til API'et.";
+        }
+        finally
+        {
+            if (!_disposed && version == _version) _loading = false;
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_version;
+        _delay?.Cancel();
+        _delay?.Dispose();
+    }
+}

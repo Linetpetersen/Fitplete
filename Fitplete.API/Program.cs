@@ -1,4 +1,6 @@
 using Fitplete.API.Errors;
+using Fitplete.Application.Training.Interfaces;
+using Fitplete.Application.Training.Services;
 using Fitplete.Application.Account.Interfaces;
 using Fitplete.Application.Account.Services;
 using Fitplete.Application.Nutrition.Interfaces;
@@ -41,6 +43,14 @@ builder.Services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
 
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SessionService>();
+
+builder.Services.AddScoped<IExerciseRepository, ExerciseRepository>();
+builder.Services.AddScoped<ExerciseService>();
+builder.Services.AddScoped<IWorkoutTemplateRepository, WorkoutTemplateRepository>();
+builder.Services.AddScoped<IWorkoutTemplateExerciseCatalog, WorkoutTemplateExerciseCatalog>();
+builder.Services.AddScoped<WorkoutTemplateService>();
+builder.Services.AddScoped<IWorkoutSessionRepository, WorkoutSessionRepository>();
+builder.Services.AddScoped<WorkoutSessionService>();
 
 builder.Services.AddScoped<IFoodRepository, FoodRepository>();
 builder.Services.AddScoped<FoodService>();

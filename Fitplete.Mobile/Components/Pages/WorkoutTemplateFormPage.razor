@@ -1,0 +1,521 @@
+@page "/training/workouts/create"
+@page "/training/workouts/edit/{TemplateId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Components.Training
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject WorkoutTemplateApiService Templates
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsEdit ? "Rediger træning" : "Opret træning") – Fitplete</PageTitle>
+
+<main class="workout-form-page">
+    <header>
+        <h1>@(IsEdit ? "Rediger træning" : "Opret træning")</h1>
+        <p>Tilføj øvelser og sæt til din træning.</p>
+    </header>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="workout-form-error" role="alert" tabindex="-1" @ref="_errorElement">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Henter workout ...</p>
+    }
+    else if (_ready)
+    {
+        @if (_typePickerSet is not null)
+        {
+            <div class="workout-set-type-modal">
+                <button class="workout-set-type-backdrop" type="button" aria-label="Luk valg af sættype" @onclick="CloseSetTypePicker"></button>
+                <section class="workout-set-type-panel" role="dialog" aria-modal="true" aria-label="Vælg sættype" tabindex="-1" @ref="_setTypeDialog" @onkeydown="SetTypeKeyDown">
+                    <div class="workout-set-type-header">
+                        <strong>Sæt @_typePickerIndex · Vælg type</strong>
+                        <button type="button" aria-label="Luk" @onclick="CloseSetTypePicker">×</button>
+                    </div>
+                    @foreach (WorkoutSetKind kind in SetTypeChoices)
+                    {
+                        <button type="button" class="workout-set-type-option" aria-pressed="@(_typePickerSet.SetType == kind)" @onclick="() => ChooseSetType(kind)">
+                            <span class="workout-set-type-option-symbol">@SetMarker(kind, _typePickerIndex)</span>
+                            <span>@SetTypeLabel(kind)</span>
+                        </button>
+                    }
+                </section>
+            </div>
+        }
+
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="workout-template-form">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <fieldset disabled="@_saving" inert="@(_typePickerSet is not null)">
+                <label for="workout-name">Titel *</label>
+                <InputText id="workout-name" class="workout-input" @bind-Value="_form.Title" placeholder="Fx Upper Body" />
+
+                <label for="workout-notes">Noter (valgfrit)</label>
+                <InputTextArea id="workout-notes" class="workout-input" @bind-Value="_form.Notes" rows="2" />
+
+                <div class="workout-form-section-heading">
+                    <h2>Øvelser (@_form.Exercises.Count)</h2>
+                    <button type="button" class="workout-add-button" @onclick="OpenSelectorAsync">+ Tilføj øvelse</button>
+                </div>
+
+                @if (_form.Exercises.Count == 0)
+                {
+                    <p class="workout-hint">Tilføj mindst én øvelse for at gemme workouten.</p>
+                }
+
+                @foreach (WorkoutTemplateExerciseForm exercise in _form.Exercises)
+                {
+                    <section class="workout-exercise-card" @key="exercise">
+                        <div class="workout-exercise-heading">
+                            <div>
+                                <h3>@exercise.Name</h3>
+                                @if (exercise.SupersetGroup.HasValue)
+                                {
+                                    <span class="workout-superset-tag">Supersæt @SupersetLetter(exercise.SupersetGroup.Value)</span>
+                                }
+                                <small>@ExerciseLabels.Group(exercise.MuscleGroup) · @ExerciseLabels.Equipment(exercise.Equipment)</small>
+                            </div>
+                            <div class="workout-exercise-actions">
+                                <button type="button" title="Flyt op" aria-label="Flyt øvelse op" @onclick="() => MoveExercise(exercise, -1)">↑</button>
+                                <button type="button" title="Flyt ned" aria-label="Flyt øvelse ned" @onclick="() => MoveExercise(exercise, 1)">↓</button>
+                                <button type="button" title="Fjern øvelse" aria-label="Fjern øvelse" @onclick="() => RemoveExercise(exercise)">×</button>
+                            </div>
+                        </div>
+                        <div class="workout-superset-tools">
+                            @if (_supersetSource == exercise.ExerciseId)
+                            {
+                                <span>Vælg den øvelse, der skal kobles sammen</span>
+                                <button type="button" @onclick="() => _supersetSource = null">Annuller</button>
+                            }
+                            else if (_supersetSource.HasValue)
+                            {
+                                <button type="button" @onclick="() => LinkSuperset(exercise)">Kobl med valgt øvelse</button>
+                            }
+                            else if (exercise.SupersetGroup.HasValue)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Tilføj øvelse til supersæt</button>
+                                <button type="button" @onclick="() => UnlinkSuperset(exercise)">Ophæv supersæt</button>
+                            }
+                            else if (_form.Exercises.Count > 1)
+                            {
+                                <button type="button" @onclick="() => _supersetSource = exercise.ExerciseId">Opret supersæt</button>
+                            }
+                        </div>
+                        <div class="workout-exercise-rest">
+                            <label for="@($"template-rest-{exercise.ExerciseId}")">Hvile mellem sæt</label>
+                            <select id="@($"template-rest-{exercise.ExerciseId}")" class="workout-input" @bind="exercise.RestSeconds">
+                                @for (int seconds = 30; seconds <= 240; seconds += 30)
+                                {
+                                    <option value="@seconds">@RestOptionLabel(seconds)</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="workout-set-headings" aria-hidden="true">
+                            <span>Sæt</span><span>Reps *</span><span>Kg (valgfrit)</span><span></span>
+                        </div>
+                        @foreach (WorkoutTemplateSetForm set in exercise.Sets)
+                        {
+                            <div class="workout-set-row" @key="set">
+                                <button type="button" class="workout-set-index" aria-label="@($"Vælg sættype for sæt {exercise.Sets.IndexOf(set) + 1}")"
+                                        title="Vælg sættype" @onclick="() => OpenSetTypePicker(exercise, set)">@SetMarker(set.SetType, exercise.Sets.IndexOf(set) + 1, exercise.SupersetGroup.HasValue)</button>
+                                <input type="number" min="1" max="1000" step="1" required class="workout-input" aria-label="Planlagte gentagelser" @bind="set.RepetitionsText" @bind:event="oninput" />
+                                <input type="number" min="0" max="2000" step="0.01" class="workout-input" aria-label="Planlagt vægt i kg" @bind="set.WeightText" @bind:event="oninput" />
+                                <button type="button" aria-label="Fjern sæt" class="workout-remove-set" @onclick="() => RemoveSet(exercise, set)">×</button>
+                            </div>
+                            @if (!set.IsValid)
+                            {
+                                <p class="workout-form-error" role="alert">Angiv 1–1000 reps og eventuelt 0–2000 kg med højst to decimaler.</p>
+                            }
+                        }
+                        <button type="button" class="workout-link-button" @onclick="() => AddSet(exercise)">+ Tilføj sæt</button>
+                    </section>
+                }
+
+                <div class="workout-form-actions">
+                    <button class="workout-save" type="submit" disabled="@(_saving || _form.Exercises.Any(exercise => exercise.Sets.Any(set => !set.IsValid)))">@(_saving ? "Gemmer ..." : IsEdit ? "Gem ændringer" : "Gem workout")</button>
+                    <a href="@ListUrl">Annuller</a>
+                </div>
+            </fieldset>
+        </EditForm>
+
+        @if (_showSelector)
+        {
+            <section class="workout-selector" aria-label="Vælg øvelse" tabindex="-1" @ref="_selectorElement">
+                <ExercisePicker OnSelect="AddExercise" OnClose="CloseSelector"
+                                SelectedIds="@_form.Exercises.Select(exercise => exercise.ExerciseId).ToArray()"
+                                Disabled="@(_saving || _form.Exercises.Count >= 30)" />
+            </section>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid? TemplateId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private WorkoutTemplateForm _form = new();
+    private int _revision;
+    private Guid? _supersetSource;
+    private bool _loading;
+    private bool _ready = true;
+    private bool _saving;
+    private bool _disposed;
+    private string? _error;
+    private ElementReference _errorElement;
+    private bool _focusError;
+    private int _loadVersion;
+    private bool _showSelector;
+    private ElementReference _selectorElement;
+    private bool _focusSelector;
+    private string ListUrl => $"/training?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+    private bool IsEdit => TemplateId.HasValue && new Uri(Navigation.Uri).AbsolutePath
+        .StartsWith("/training/workouts/edit/", StringComparison.OrdinalIgnoreCase);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly value) && value != default ? value : DateOnly.FromDateTime(DateTime.Today);
+        _error = null;
+        _form = new WorkoutTemplateForm();
+        _revision = 0;
+        _ready = !IsEdit;
+        _loading = false;
+        _showSelector = false;
+        CloseSetTypePicker();
+        if (!IsEdit) return;
+
+        _loading = true;
+        try
+        {
+            WorkoutTemplateItem template = await Templates.GetByIdAsync(TemplateId!.Value);
+            if (_disposed || version != _loadVersion) return;
+            _revision = template.Revision;
+            _form.Title = template.Title;
+            _form.Notes = template.Notes;
+            _form.Exercises = template.Exercises.OrderBy(exercise => exercise.Position)
+                .Select(exercise => new WorkoutTemplateExerciseForm
+                {
+                    ExerciseId = exercise.ExerciseId,
+                    Name = exercise.ExerciseName,
+                    MuscleGroup = exercise.MuscleGroup,
+                    Equipment = exercise.Equipment,
+                    SupersetGroup = exercise.SupersetGroup,
+                    RestSeconds = exercise.RestSeconds,
+                    Sets = exercise.Sets.OrderBy(set => set.Position)
+                        .Select(set => new WorkoutTemplateSetForm
+                        {
+                            TargetRepetitions = set.TargetRepetitions,
+                            TargetWeightKg = set.TargetWeightKg,
+                            SetType = set.SetType
+                        }).ToList()
+                }).ToList();
+            _ready = true;
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion)
+                _error = "Workouten kunne ikke hentes. Kontrollér at du stadig har adgang til den.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private Task OpenSelectorAsync()
+    {
+        _showSelector = true;
+        _focusSelector = true;
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusError && !_disposed && !string.IsNullOrWhiteSpace(_error))
+        {
+            _focusError = false;
+            await _errorElement.FocusAsync();
+        }
+
+        if (_focusSetTypeDialog && _typePickerSet is not null && !_disposed)
+        {
+            _focusSetTypeDialog = false;
+            await _setTypeDialog.FocusAsync();
+        }
+        if (_focusSelector && _showSelector && !_disposed)
+        {
+            _focusSelector = false;
+            await _selectorElement.FocusAsync();
+        }
+    }
+
+    private void CloseSelector() => _showSelector = false;
+
+    private void AddExercise(ExerciseItem exercise)
+    {
+        if (_form.Exercises.Count >= 30 || _form.Exercises.Any(item => item.ExerciseId == exercise.Id)) return;
+        _error = null;
+        _form.Exercises.Add(new WorkoutTemplateExerciseForm
+        {
+            ExerciseId = exercise.Id,
+            Name = exercise.Name,
+            MuscleGroup = exercise.MuscleGroup,
+            Equipment = exercise.Equipment,
+            Sets =
+            [
+                new WorkoutTemplateSetForm(),
+                new WorkoutTemplateSetForm(),
+                new WorkoutTemplateSetForm()
+            ]
+        });
+        CloseSelector();
+    }
+
+    private void RemoveExercise(WorkoutTemplateExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        _form.Exercises.Remove(exercise);
+        NormalizeSupersets(group);
+    }
+
+    private static string RestOptionLabel(int seconds)
+    {
+        int minutes = seconds / 60;
+        int remainder = seconds % 60;
+        if (minutes == 0)
+        {
+            return $"{seconds} sek.";
+        }
+
+        return remainder == 0 ? $"{minutes} min." : $"{minutes} min. {remainder} sek.";
+    }
+
+    private static char SupersetLetter(int group)
+    {
+        return (char)('A' + group - 1);
+    }
+
+    private void NormalizeSupersets(int? group)
+    {
+        if (!group.HasValue)
+        {
+            return;
+        }
+
+        List<WorkoutTemplateExerciseForm> members = _form.Exercises
+            .Where(exercise => exercise.SupersetGroup == group).ToList();
+        if (members.Count < 2)
+        {
+            foreach (WorkoutTemplateExerciseForm member in members)
+            {
+                member.SupersetGroup = null;
+            }
+        }
+    }
+
+    private void UnlinkSuperset(WorkoutTemplateExerciseForm exercise)
+    {
+        int? group = exercise.SupersetGroup;
+        exercise.SupersetGroup = null;
+        NormalizeSupersets(group);
+    }
+
+    private void LinkSuperset(WorkoutTemplateExerciseForm partner)
+    {
+        WorkoutTemplateExerciseForm? source = _form.Exercises
+            .FirstOrDefault(exercise => exercise.ExerciseId == _supersetSource);
+        _supersetSource = null;
+        if (source is null || source == partner)
+        {
+            return;
+        }
+
+        int? prior = partner.SupersetGroup;
+        int? group = source.SupersetGroup;
+        if (!group.HasValue)
+        {
+            HashSet<int> used = _form.Exercises.Where(exercise => exercise.SupersetGroup.HasValue)
+                .Select(exercise => exercise.SupersetGroup!.Value).ToHashSet();
+            group = Enumerable.Range(1, 10).FirstOrDefault(value => !used.Contains(value));
+            if (group == 0)
+            {
+                _error = "Du kan højst oprette 10 supersæt.";
+                return;
+            }
+        }
+
+        source.SupersetGroup = group;
+        partner.SupersetGroup = group;
+        NormalizeSupersets(prior);
+    }
+
+    private void MoveExercise(WorkoutTemplateExerciseForm exercise, int direction)
+    {
+        int current = _form.Exercises.IndexOf(exercise);
+        int destination = current + direction;
+        if (current < 0 || destination < 0 || destination >= _form.Exercises.Count) return;
+        _form.Exercises.RemoveAt(current);
+        _form.Exercises.Insert(destination, exercise);
+    }
+
+    private void AddSet(WorkoutTemplateExerciseForm exercise)
+    {
+        if (exercise.Sets.Count >= 20) return;
+        WorkoutTemplateSetForm last = exercise.Sets.LastOrDefault() ?? new WorkoutTemplateSetForm();
+        exercise.Sets.Add(new WorkoutTemplateSetForm
+        {
+            TargetRepetitions = last.TargetRepetitions,
+            TargetWeightKg = last.TargetWeightKg,
+            SetType = last.SetType
+        });
+    }
+
+    private void RemoveSet(WorkoutTemplateExerciseForm exercise, WorkoutTemplateSetForm set)
+    {
+        if (exercise.Sets.Count <= 1) return;
+        exercise.Sets.Remove(set);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !_ready || _disposed) return;
+        _error = null;
+        if (_form.Exercises.Count is < 1 or > 30)
+        {
+            _error = "En workout skal indeholde mellem 1 og 30 øvelser.";
+            return;
+        }
+
+        if (_form.Exercises.Any(exercise => exercise.Sets.Count is < 1 or > 20 ||
+            exercise.Sets.Any(set => !set.IsValid)))
+        {
+            _error = "Kontrollér antal sæt, gentagelser og vægte.";
+            return;
+        }
+
+        int version = _loadVersion;
+        string destination = ListUrl;
+        _saving = true;
+        CloseSelector();
+        try
+        {
+            if (_form.Exercises.Where(exercise => exercise.SupersetGroup.HasValue)
+                .GroupBy(exercise => exercise.SupersetGroup)
+                .Any(group => group.Count() < 2))
+            {
+                _error = "Et supersæt skal bestå af mindst to øvelser.";
+                return;
+            }
+
+            var request = new SaveWorkoutTemplateRequest(
+                _form.Title,
+                _form.Notes,
+                _form.Exercises.Select(exercise => new SaveWorkoutTemplateExerciseRequest(
+                    exercise.ExerciseId,
+                    exercise.Sets.Select(set => new SaveWorkoutTemplateSetRequest(
+                        set.TargetRepetitions,
+                        set.TargetWeightKg,
+                        set.SetType)).ToList(),
+                    exercise.SupersetGroup, exercise.RestSeconds)).ToList(),
+                IsEdit ? _revision : null);
+
+            if (IsEdit)
+            {
+                await Templates.UpdateAsync(TemplateId!.Value, request);
+            }
+            else
+            {
+                await Templates.CreateAsync(request);
+            }
+
+            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            if (!_disposed && version == _loadVersion)
+            {
+                _error = "Workouten er ændret i et andet vindue. Dine rettelser blev ikke overskrevet. Gå tilbage, og åbn den nyeste version igen.";
+                _focusError = true;
+            }
+        }
+        catch (Exception)
+        {
+            if (!_disposed && version == _loadVersion) _error = "Workouten kunne ikke gemmes. Kontrollér, at alle øvelser stadig findes i biblioteket.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private static readonly WorkoutSetKind[] SetTypeChoices =
+    [WorkoutSetKind.Normal, WorkoutSetKind.Failure, WorkoutSetKind.Drop, WorkoutSetKind.Superset, WorkoutSetKind.Warmup];
+    private WorkoutTemplateSetForm? _typePickerSet;
+    private int _typePickerIndex;
+    private ElementReference _setTypeDialog;
+    private bool _focusSetTypeDialog;
+
+    private void OpenSetTypePicker(WorkoutTemplateExerciseForm exercise, WorkoutTemplateSetForm set)
+    {
+        if (_saving || _disposed || !exercise.Sets.Contains(set)) return;
+        _typePickerSet = set;
+        _typePickerIndex = exercise.Sets.IndexOf(set) + 1;
+        _focusSetTypeDialog = true;
+    }
+
+    private void CloseSetTypePicker() => _typePickerSet = null;
+
+    private void ChooseSetType(WorkoutSetKind kind)
+    {
+        if (_saving || _disposed || _typePickerSet is null || !Enum.IsDefined(kind)) return;
+        if (_form.Exercises.Any(exercise => exercise.Sets.Contains(_typePickerSet)))
+            _typePickerSet.SetType = kind;
+        CloseSetTypePicker();
+    }
+
+    private static string SetMarker(WorkoutSetKind kind, int number, bool inSuperset = false)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "F",
+            WorkoutSetKind.Drop => "D",
+            WorkoutSetKind.Superset => "S",
+            WorkoutSetKind.Warmup => "O",
+            _ => inSuperset ? "S" : number.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    private static string SetTypeLabel(WorkoutSetKind kind)
+    {
+        return kind switch
+        {
+            WorkoutSetKind.Failure => "Failure-sæt",
+            WorkoutSetKind.Drop => "Dropsæt",
+            WorkoutSetKind.Superset => "Supersæt",
+            WorkoutSetKind.Warmup => "Opvarmningssæt",
+            _ => "Normalt sæt"
+        };
+    }
+
+    private void SetTypeKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape") CloseSetTypePicker();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+}

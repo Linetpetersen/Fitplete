@@ -1,0 +1,222 @@
+@page "/training/exercises/create"
+@page "/training/exercises/edit/{ExerciseId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using System.Globalization
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Forms
+@inject ExerciseApiService ExerciseApi
+@inject NavigationManager Navigation
+
+<PageTitle>@(IsEdit ? "Rediger øvelse" : "Opret øvelse") – Fitplete</PageTitle>
+
+<main class="training-exercise-form">
+    <h1>@(IsEdit ? "Rediger øvelse" : "Opret øvelse")</h1>
+    <p>Tilføj øvelsen til dit personlige øvelsesbibliotek.</p>
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <p class="training-form-error" role="alert">@_error</p>
+    }
+
+    @if (_loading)
+    {
+        <p>Henter øvelsen ...</p>
+    }
+    else if (_ready)
+    {
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="training-exercise-form">
+            <DataAnnotationsValidator />
+            <ValidationSummary />
+            <fieldset disabled="@_saving">
+                <label for="exercise-name">Øvelsens navn *</label>
+                <InputText id="exercise-name" class="form-control" @bind-Value="_form.Name" placeholder="Fx Cable Lateral Raise" />
+
+                <label for="exercise-group">Primær muskelgruppe</label>
+                <InputSelect id="exercise-group" class="form-select" @bind-Value="_form.MuscleGroup">
+                    @foreach (MuscleGroupOption group in Enum.GetValues<MuscleGroupOption>())
+                    {
+                        <option value="@group">@ExerciseLabels.Group(group)</option>
+                    }
+                </InputSelect>
+
+                <label for="exercise-equipment">Udstyr</label>
+                <InputSelect id="exercise-equipment" class="form-select" @bind-Value="_form.Equipment">
+                    @foreach (EquipmentOption equipment in Enum.GetValues<EquipmentOption>())
+                    {
+                        <option value="@equipment">@ExerciseLabels.Equipment(equipment)</option>
+                    }
+                </InputSelect>
+
+                <label for="exercise-notes">Beskrivelse eller noter (valgfrit)</label>
+                <InputTextArea id="exercise-notes" class="form-control" rows="3" @bind-Value="_form.Notes" />
+
+                <div class="training-form-actions">
+                    <button class="btn btn-primary" type="submit" disabled="@_saving">@(_saving ? "Gemmer ..." : IsEdit ? "Gem ændringer" : "Gem øvelse")</button>
+                    <a class="btn btn-outline-secondary" href="@LibraryUrl">Annuller</a>
+                </div>
+            </fieldset>
+        </EditForm>
+
+        @if (IsEdit)
+        {
+            <div class="training-delete-area">
+                @if (!_confirmDelete)
+                {
+                    <button type="button" class="btn btn-outline-danger" disabled="@_saving" @onclick="() => _confirmDelete = true">Slet øvelse</button>
+                }
+                else
+                {
+                    <p>Vil du slette denne øvelse fra dit bibliotek?</p>
+                    <button type="button" class="btn btn-danger" disabled="@_saving" @onclick="DeleteAsync">Ja, slet</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@_saving" @onclick="() => _confirmDelete = false">Fortryd</button>
+                }
+            </div>
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid? ExerciseId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "date")]
+    public string? RequestedDate { get; set; }
+
+    private DateOnly _date;
+    private int _loadVersion;
+    private bool _disposed;
+    private string LibraryUrl => $"/training/exercises?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+    private ExerciseForm _form = new();
+    private bool _loading;
+    private bool _ready = true;
+    private bool _saving;
+    private bool _confirmDelete;
+    private string? _error;
+
+    private bool IsEdit
+    {
+        get
+        {
+            return ExerciseId.HasValue && new Uri(Navigation.Uri).AbsolutePath
+                .StartsWith("/training/exercises/edit/", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_loadVersion;
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default
+                ? date : DateOnly.FromDateTime(DateTime.Today);
+        _loading = false;
+        _form = new ExerciseForm();
+        _error = null;
+        _confirmDelete = false;
+        _ready = !IsEdit;
+
+        if (!IsEdit)
+        {
+            return;
+        }
+
+        _loading = true;
+
+        try
+        {
+            ExerciseItem existing = await ExerciseApi.GetAsync(ExerciseId!.Value);
+            if (_disposed || version != _loadVersion) return;
+
+            if (existing.CreatedByUserId is null)
+            {
+                _error = "Standardøvelser kan ikke redigeres.";
+                return;
+            }
+
+            _form.Name = existing.Name;
+            _form.MuscleGroup = existing.MuscleGroup;
+            _form.Equipment = existing.Equipment;
+            _form.Notes = existing.Notes;
+            _ready = true;
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Øvelsen kunne ikke hentes.";
+        }
+        finally
+        {
+            if (!_disposed && version == _loadVersion) _loading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_saving || !_ready || _disposed)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        string destination = LibraryUrl;
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            if (IsEdit)
+            {
+                await ExerciseApi.UpdateAsync(ExerciseId!.Value, _form);
+            }
+            else
+            {
+                await ExerciseApi.CreateAsync(_form);
+            }
+
+            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Øvelsen kunne ikke gemmes. Kontrollér oplysninger og API-forbindelse.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_saving || !_ready || _disposed || !IsEdit || !_confirmDelete)
+        {
+            return;
+        }
+
+        int version = _loadVersion;
+        string destination = LibraryUrl;
+        _saving = true;
+        _error = null;
+
+        try
+        {
+            await ExerciseApi.DeleteAsync(ExerciseId!.Value);
+            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+        }
+        catch (Exception)
+        {
+            if (_disposed || version != _loadVersion) return;
+            _error = "Øvelsen kunne ikke slettes.";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+    public void Dispose()
+    {
+        _disposed = true;
+        ++_loadVersion;
+    }
+}

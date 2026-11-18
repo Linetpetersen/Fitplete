@@ -1,0 +1,25 @@
+@page "/training/exercises"
+@attribute [Authorize]
+@using System.Globalization
+@using Fitplete.Mobile.Components.Training
+@using Microsoft.AspNetCore.Authorization
+
+<PageTitle>Øvelser – Fitplete</PageTitle>
+<main class="training-library">
+    <div class="training-library-head">
+        <h1>Øvelser</h1>
+        <a class="training-primary" href="@CreateUrl">+ Opret øvelse</a>
+    </div>
+    <ExercisePicker ShowHeading="false" Date="_date" />
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private DateOnly _date;
+    private string CreateUrl => $"/training/exercises/create?date={_date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";
+    protected override void OnParametersSet()
+    {
+        _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+            DateTimeStyles.None, out DateOnly date) && date != default ? date : DateOnly.FromDateTime(DateTime.Today);
+    }
+}
