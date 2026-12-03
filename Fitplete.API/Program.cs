@@ -1,4 +1,5 @@
 using Fitplete.API.Errors;
+using Fitplete.Application.Cycle;
 using Fitplete.Application.Training.Interfaces;
 using Fitplete.Application.Training.Services;
 using Fitplete.Application.Account.Interfaces;
@@ -43,6 +44,9 @@ builder.Services.AddSingleton<IRefreshTokenService, RefreshTokenService>();
 
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<SessionService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<ICycleRepository, CycleRepository>();
+builder.Services.AddScoped<CycleService>();
 
 builder.Services.AddScoped<IExerciseRepository, ExerciseRepository>();
 builder.Services.AddScoped<ExerciseService>();

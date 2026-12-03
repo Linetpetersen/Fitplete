@@ -2,13 +2,21 @@
 
 public partial class App : Application
 {
-    public App()
+    private readonly Services.AppActivityService _activity;
+
+    public App(Services.AppActivityService activity)
     {
+        _activity = activity;
         InitializeComponent();
     }
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
-        return new Window(new MainPage()) { Title = "Fitplete.Mobile" };
+        var window = new Window(new MainPage()) { Title = "Fitplete.Mobile" };
+        window.Activated += (_, _) => _activity.SetForeground(true);
+        window.Resumed += (_, _) => _activity.SetForeground(true);
+        window.Stopped += (_, _) => _activity.SetForeground(false);
+        window.Destroying += (_, _) => _activity.SetForeground(false);
+        return window;
     }
 }

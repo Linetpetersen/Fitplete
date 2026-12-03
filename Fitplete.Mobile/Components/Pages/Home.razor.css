@@ -439,12 +439,22 @@
 
 .month-legend {
     display: flex;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 12px;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
     padding-top: 20px;
     color: var(--muted);
     font-size: 11px;
+}
+
+.month-legend-modules {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(6px, 2vw, 12px);
+    max-width: 100%;
+    font-size: clamp(10px, 2.7vw, 11px);
+    white-space: nowrap;
 }
 
 .month-legend span {
@@ -578,5 +588,25 @@
 }
 
 .card-link span { font-size: 18px; }
+.dot-cycle-estimate { background: transparent; border: 1px dashed #b04b70; box-sizing: border-box; }
+.month-day.is-selected .entry-dot.dot-cycle-estimate,
+.week-day.is-selected .entry-dot.dot-cycle-estimate { background: transparent; border-color: white; }
 .card-link:hover { text-decoration: underline; }
 .card-link:focus-visible { outline: 2px solid var(--purple); outline-offset: 3px; }
+
+.fitplete-home .month-day.has-menstruation,
+.fitplete-home .week-day.has-menstruation { background: #fce5ed; color: #901f46; }
+.fitplete-home .calendar-cycle-day { display: block; font-size: clamp(7px, 1.8vw, 9px); line-height: 1.2; font-weight: 400; white-space: nowrap; color: inherit; }
+.fitplete-home .month-day.is-estimated-period,
+.fitplete-home .week-day.is-estimated-period { outline: 1px dashed #bb6b89; outline-offset: -2px; }
+.forecast-legend-swatch { display: inline-block; width: 10px; height: 10px; border: 1px dashed #bb6b89; border-radius: 3px; background: #fce5ed; }
+.fitplete-home .month-day.has-menstruation.is-selected,
+.fitplete-home .week-day.has-menstruation.is-selected { background: #f3aec7; color: #671330; }
+.fitplete-home .week-day.has-menstruation .week-day-label,
+.fitplete-home .week-day.has-menstruation .week-day-number { color: inherit; }
+.fitplete-home .month-day.is-today:not(.is-selected):not(.has-menstruation),
+.fitplete-home .week-day.is-today:not(.is-selected):not(.has-menstruation) {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px #901f46;
+    color: #901f46;
+}

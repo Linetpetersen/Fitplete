@@ -36,11 +36,13 @@ else if (_profile is not null)
         </div>
         <div class="mb-3">
             <label class="form-label" for="profile-heightcm">Højde i cm</label>
-            <InputNumber id="profile-heightcm" class="form-control" @bind-Value="_profile.HeightCm" />
+            <InputNumber id="profile-heightcm" class="form-control" @bind-Value="_profile.HeightCm" min="0.01" max="9999.99" step="0.01" />
+            <ValidationMessage For="@(() => _profile.HeightCm)" />
         </div>
         <div class="mb-3">
             <label class="form-label" for="profile-weightkg">Vægt i kg</label>
-            <InputNumber id="profile-weightkg" class="form-control" @bind-Value="_profile.WeightKg" />
+            <InputNumber id="profile-weightkg" class="form-control" @bind-Value="_profile.WeightKg" min="0.01" max="9999.99" step="0.01" />
+            <ValidationMessage For="@(() => _profile.WeightKg)" />
         </div>
 
         <button class="btn btn-primary" type="submit" disabled="@_busy">Gem profil</button>

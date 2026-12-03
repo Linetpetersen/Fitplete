@@ -160,6 +160,8 @@ public sealed class MealApiServiceTests
                             Nutrition = new MealNutritionValues { Calories = 370 } } }
                         : Array.Empty<MealEntryItem>()));
                 }
+                if (request.RequestUri.AbsolutePath == "/api/cycle/calendar")
+                    return Task.FromResult(Json(Array.Empty<CycleCalendarItem>()));
                 Assert.That(request.RequestUri.AbsolutePath, Is.EqualTo("/api/workout-sessions/calendar"));
                 ++trainingReads;
                 return Task.FromResult(Json(trainingReads == 1
@@ -170,7 +172,7 @@ public sealed class MealApiServiceTests
             });
             await harness.Account.LoginAsync(new LoginRequest());
             var calendar = new FitpleteCalendarDataService(new NutritionCalendarDataService(harness.Meals),
-                new WorkoutSessionApiService(harness.Account));
+                new WorkoutSessionApiService(harness.Account), new CycleApiService(harness.Account));
 
             var entries = await calendar.GetEntriesAsync(date, date.AddDays(6));
             Assert.That(entries, Has.Count.EqualTo(3));
@@ -188,6 +190,79 @@ public sealed class MealApiServiceTests
             Assert.That(trainingReads, Is.EqualTo(2));
         }
         finally { CultureInfo.CurrentCulture = previous; }
+    }
+
+    [TestCase(CalendarArea.Nutrition, "http")]
+    [TestCase(CalendarArea.Training, "http")]
+    [TestCase(CalendarArea.Cycle, "http")]
+    [TestCase(CalendarArea.Cycle, "timeout")]
+    [TestCase(CalendarArea.Cycle, "invalid-json")]
+    [TestCase(CalendarArea.Cycle, "native-transport")]
+    public async Task Calendar_PartialFailure_PreservesOtherAreas_AndRetryReplacesFailure(CalendarArea failedArea, string failure)
+    {
+        DateOnly date = new(2026, 11, 23);
+        bool fail = true;
+        var requested = new List<CalendarArea>();
+        using var harness = new Harness(request =>
+        {
+            CalendarArea area = request.RequestUri!.AbsolutePath switch
+            {
+                "/api/meals" => CalendarArea.Nutrition,
+                "/api/workout-sessions/calendar" => CalendarArea.Training,
+                "/api/cycle/calendar" => CalendarArea.Cycle,
+                _ => throw new AssertionException("Unexpected calendar endpoint")
+            };
+            requested.Add(area);
+            if (fail && area == failedArea)
+            {
+                if (failure == "timeout") throw new TaskCanceledException("Simulated timeout");
+                if (failure == "native-transport") throw new IOException("Simulated native transport failure");
+                return Task.FromResult(failure == "invalid-json"
+                    ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("invalid JSON") }
+                    : new HttpResponseMessage(HttpStatusCode.InternalServerError));
+            }
+            return Task.FromResult(area switch
+            {
+                CalendarArea.Nutrition => Json(new[] { new MealEntryItem { Date = date, NameSnapshot = "Havregryn" } }),
+                CalendarArea.Training => Json(new[] { new WorkoutCalendarEntryItem { WorkoutDate = date, Title = "Upper", CompletedSetCount = 1 } }),
+                _ => Json(new[] { new CycleCalendarItem(date, true, false, CycleSymptomOption.Headache, null) })
+            });
+        });
+        await harness.Account.LoginAsync(new LoginRequest());
+        var calendar = new FitpleteCalendarDataService(new NutritionCalendarDataService(harness.Meals),
+            new WorkoutSessionApiService(harness.Account), new CycleApiService(harness.Account));
+        var partial = await calendar.GetLoadResultAsync(date, date);
+        Assert.That(partial.FailedAreas, Is.EqualTo(new[] { failedArea }));
+        Assert.That(partial.Entries, Has.Count.EqualTo(2));
+        Assert.That(partial.Entries.Any(e => e.Area == failedArea), Is.False);
+        Assert.That(requested, Is.EquivalentTo(new[] { CalendarArea.Nutrition, CalendarArea.Training, CalendarArea.Cycle }));
+        await Assert.ThrowsAsync<HttpRequestException>(() => calendar.GetEntriesAsync(date, date));
+
+        fail = false;
+        var recovered = await calendar.GetLoadResultAsync(date, date);
+        Assert.That(recovered.FailedAreas, Is.Empty);
+        Assert.That(recovered.Entries, Has.Count.EqualTo(3));
+        Assert.That(recovered.Entries.Select(e => e.Area), Is.EquivalentTo(
+            new[] { CalendarArea.Nutrition, CalendarArea.Training, CalendarArea.Cycle }));
+    }
+
+    [Test]
+    public async Task Calendar_CancellationDuringRead_IsNotShownAsAnEmptyOrFailedArea()
+    {
+        using var cancellation = new CancellationTokenSource();
+        int reads = 0;
+        using var harness = new Harness(request =>
+        {
+            reads++;
+            cancellation.Cancel();
+            throw new OperationCanceledException(cancellation.Token);
+        });
+        await harness.Account.LoginAsync(new LoginRequest());
+        var calendar = new FitpleteCalendarDataService(new NutritionCalendarDataService(harness.Meals),
+            new WorkoutSessionApiService(harness.Account), new CycleApiService(harness.Account));
+        DateOnly date = new(2026, 11, 23);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => calendar.GetLoadResultAsync(date, date, cancellation.Token));
+        Assert.That(reads, Is.EqualTo(1));
     }
 
     private static HttpResponseMessage Session() => Json(new LoginSessionResponse

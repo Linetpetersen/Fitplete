@@ -49,9 +49,9 @@ public sealed class RecipeApiService
             HttpMethod.Get, $"api/recipes/{id}");
     }
 
-    public async Task DeleteAsync(Guid id)
+    public async Task DeleteAsync(Guid id, int revision)
     {
         await _account.SendAuthorizedNoContentAsync(
-            HttpMethod.Delete, $"api/recipes/{id}");
+            HttpMethod.Delete, $"api/recipes/{id}?revision={revision}");
     }
 }

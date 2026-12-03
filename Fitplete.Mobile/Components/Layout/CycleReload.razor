@@ -1,0 +1,31 @@
+<button type="button" class="secondary cycle-reload-button" disabled="@IsBusy" @onclick="RequestReload" @ref="_button">@ButtonText</button>
+@if (_confirm)
+{
+    <section class="cycle-card cycle-reload-confirm" role="alertdialog" aria-modal="false" aria-labelledby="cycle-reload-title" aria-describedby="cycle-reload-description" tabindex="-1" @ref="_prompt">
+        <h2 id="cycle-reload-title">Hent nyeste oplysninger?</h2>
+        <p id="cycle-reload-description">Dine ugemte rettelser bliver kasseret og erstattet med de gemte oplysninger. Vil du fortsætte?</p>
+        <div class="cycle-actions">
+            <button type="button" disabled="@IsBusy" @onclick="ConfirmAsync">Hent og kassér rettelser</button>
+            <button type="button" class="secondary" disabled="@IsBusy" @onclick="CancelAsync">Behold mine rettelser</button>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public bool HasChanges { get; set; }
+    [Parameter] public string ButtonText { get; set; } = "Hent nyeste oplysninger";
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback Reload { get; set; }
+    private bool _confirm, _focus;
+    private ElementReference _button, _prompt;
+    private async Task RequestReload()
+    {
+        if (IsBusy) return;
+        if (HasChanges) { _confirm = true; _focus = true; }
+        else await Reload.InvokeAsync();
+    }
+    private async Task ConfirmAsync() { if (IsBusy) return; _confirm = false; await Reload.InvokeAsync(); }
+    private async Task CancelAsync() { _confirm = false; await _button.FocusAsync(); }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    { if (_focus && _confirm) { _focus = false; await _prompt.FocusAsync(); } }
+}

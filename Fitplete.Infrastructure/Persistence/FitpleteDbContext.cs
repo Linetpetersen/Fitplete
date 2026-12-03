@@ -1,4 +1,5 @@
 using Fitplete.Domain.Account;
+using Fitplete.Domain.Cycle;
 using Fitplete.Domain.Nutrition;
 using Fitplete.Domain.Nutrition.Meals;
 using Fitplete.Domain.Training;
@@ -15,6 +16,9 @@ public sealed class FitpleteDbContext : DbContext
     }
 
     public DbSet<User> Users { get; set; } = null!;
+    public DbSet<CycleProfile> CycleProfiles { get; set; } = null!;
+    public DbSet<MenstrualPeriod> MenstrualPeriods { get; set; } = null!;
+    public DbSet<CycleDay> CycleDays { get; set; } = null!;
     public DbSet<RefreshSession> RefreshSessions { get; set; } = null!;
     public DbSet<Food> Foods { get; set; } = null!;
     public DbSet<Recipe> Recipes { get; set; } = null!;
@@ -34,6 +38,56 @@ public sealed class FitpleteDbContext : DbContext
         ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<CycleProfile>(entity =>
+        {
+            entity.ToTable("CycleProfiles", table =>
+            {
+                table.HasCheckConstraint("CK_CycleProfiles_Length", "[TypicalCycleLength] IS NULL OR [TypicalCycleLength] BETWEEN 1 AND 365");
+                table.HasCheckConstraint("CK_CycleProfiles_Revision", "[Revision] >= 1");
+                table.HasCheckConstraint("CK_CycleProfiles_PeriodLength", "[TypicalPeriodLength] IS NULL OR [TypicalPeriodLength] BETWEEN 1 AND 30");
+            });
+            entity.HasKey(p => p.UserId);
+            entity.Property(p => p.UserId).ValueGeneratedNever();
+            entity.Property(p => p.Revision).HasDefaultValue(1).IsConcurrencyToken();
+            entity.Property(p => p.UseAutomaticPrediction).HasDefaultValue(false);
+            entity.HasOne<User>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MenstrualPeriod>(entity =>
+        {
+            entity.ToTable("MenstrualPeriods", table =>
+            {
+                table.HasCheckConstraint("CK_MenstrualPeriods_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
+                table.HasCheckConstraint("CK_MenstrualPeriods_ExpectedEnd", "[ExpectedEndDate] IS NULL OR [ExpectedEndDate] >= [StartDate]");
+            });
+            entity.HasKey(p => p.Id);
+            entity.Property(p => p.Id).ValueGeneratedNever();
+            entity.Property(p => p.StartDate).HasColumnType("date");
+            entity.Property(p => p.EndDate).HasColumnType("date");
+            entity.Property(p => p.ExpectedEndDate).HasColumnType("date");
+            entity.HasIndex(p => new { p.UserId, p.StartDate }).IsUnique();
+            entity.HasOne<CycleProfile>().WithMany().HasForeignKey(p => p.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CycleDay>(entity =>
+        {
+            entity.ToTable("CycleDays", table =>
+            {
+                table.HasCheckConstraint("CK_CycleDays_Symptoms", "[Symptoms] BETWEEN 0 AND 16383");
+                table.HasCheckConstraint("CK_CycleDays_Mood", "[Mood] IS NULL OR [Mood] BETWEEN 1 AND 12");
+                table.HasCheckConstraint("CK_CycleDays_NonEmpty", "[Symptoms] <> 0 OR [MoodMask] <> 0 OR [Bleeding] IS NOT NULL OR [Note] IS NOT NULL");
+                table.HasCheckConstraint("CK_CycleDays_MoodMask", "[MoodMask] BETWEEN 0 AND 4095");
+                table.HasCheckConstraint("CK_CycleDays_Bleeding", "[Bleeding] IS NULL OR [Bleeding] BETWEEN 1 AND 4");
+            });
+            entity.HasKey(d => new { d.UserId, d.Date });
+            entity.Property(d => d.Date).HasColumnType("date");
+            entity.Property(d => d.MoodMask).HasDefaultValue(0);
+            entity.Property(d => d.Note).HasMaxLength(CycleDay.MaxNoteLength);
+            entity.Ignore(d => d.Moods);
+            entity.Ignore(d => d.HasEntries);
+            entity.HasOne<CycleProfile>().WithMany().HasForeignKey(d => d.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<User>(entity =>
         {
@@ -72,6 +126,11 @@ public sealed class FitpleteDbContext : DbContext
 
             entity.Property(user => user.CreatedAtUtc)
                 .HasColumnType("datetime2");
+
+            entity.Property(user => user.FailedLoginCount).HasDefaultValue(0);
+            entity.Property(user => user.FailedLoginWindowStartedAtUtc).HasColumnType("datetime2");
+            entity.Property(user => user.LoginLockedUntilUtc).HasColumnType("datetime2");
+            entity.Property(user => user.LoginRevision).HasDefaultValue(0);
 
 
 
@@ -381,6 +440,7 @@ public sealed class FitpleteDbContext : DbContext
             entity.Property(recipe => recipe.Id).ValueGeneratedNever();
             entity.Property(recipe => recipe.Name).HasMaxLength(150).IsRequired();
             entity.Property(recipe => recipe.Portions).IsRequired();
+            entity.Property(recipe => recipe.Revision).HasDefaultValue(1).IsConcurrencyToken();
             entity.HasIndex(recipe => recipe.Name);
 
             entity.HasOne<User>()

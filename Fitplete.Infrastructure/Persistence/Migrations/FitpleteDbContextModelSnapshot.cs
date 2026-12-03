@@ -71,6 +71,14 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
 
+                    b.Property<int>("FailedLoginCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime?>("FailedLoginWindowStartedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Gender")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -78,6 +86,14 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("HeightCm")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
+
+                    b.Property<DateTime?>("LoginLockedUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("LoginRevision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<string>("PasswordHash")
                         .IsRequired()
@@ -98,6 +114,112 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.CycleDay", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("Bleeding")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Mood")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MoodMask")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Symptoms")
+                        .HasColumnType("int");
+
+                    b.HasKey("UserId", "Date");
+
+                    b.ToTable("CycleDays", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CycleDays_Bleeding", "[Bleeding] IS NULL OR [Bleeding] BETWEEN 1 AND 4");
+
+                            t.HasCheckConstraint("CK_CycleDays_Mood", "[Mood] IS NULL OR [Mood] BETWEEN 1 AND 12");
+
+                            t.HasCheckConstraint("CK_CycleDays_MoodMask", "[MoodMask] BETWEEN 0 AND 4095");
+
+                            t.HasCheckConstraint("CK_CycleDays_NonEmpty", "[Symptoms] <> 0 OR [MoodMask] <> 0 OR [Bleeding] IS NOT NULL OR [Note] IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_CycleDays_Symptoms", "[Symptoms] BETWEEN 0 AND 16383");
+                        });
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.CycleProfile", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int?>("TypicalCycleLength")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TypicalPeriodLength")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("UseAutomaticPrediction")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("CycleProfiles", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CycleProfiles_Length", "[TypicalCycleLength] IS NULL OR [TypicalCycleLength] BETWEEN 1 AND 365");
+
+                            t.HasCheckConstraint("CK_CycleProfiles_PeriodLength", "[TypicalPeriodLength] IS NULL OR [TypicalPeriodLength] BETWEEN 1 AND 30");
+
+                            t.HasCheckConstraint("CK_CycleProfiles_Revision", "[Revision] >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.MenstrualPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("ExpectedEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "StartDate")
+                        .IsUnique();
+
+                    b.ToTable("MenstrualPeriods", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MenstrualPeriods_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
+
+                            t.HasCheckConstraint("CK_MenstrualPeriods_ExpectedEnd", "[ExpectedEndDate] IS NULL OR [ExpectedEndDate] >= [StartDate]");
+                        });
                 });
 
             modelBuilder.Entity("Fitplete.Domain.Nutrition.Food", b =>
@@ -263,6 +385,12 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Portions")
                         .HasColumnType("int");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.HasKey("Id");
 
@@ -1242,6 +1370,33 @@ namespace Fitplete.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Fitplete.Domain.Account.RefreshSession", b =>
                 {
                     b.HasOne("Fitplete.Domain.Account.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.CycleDay", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Cycle.CycleProfile", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.CycleProfile", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Account.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Fitplete.Domain.Cycle.MenstrualPeriod", b =>
+                {
+                    b.HasOne("Fitplete.Domain.Cycle.CycleProfile", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)

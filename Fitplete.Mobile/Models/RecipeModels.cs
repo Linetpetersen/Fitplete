@@ -17,6 +17,7 @@ public sealed class RecipeItem
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public int Portions { get; set; }
+    public int Revision { get; set; }
     public Guid? CreatedByUserId { get; set; }
     public List<RecipeIngredientItem> Ingredients { get; set; } = [];
     public RecipeNutritionValues TotalNutrition { get; set; } = new();
@@ -52,4 +53,4 @@ public sealed record ChangeRecipeIngredientRequest(decimal Grams);
 public sealed record CompleteRecipeIngredientRequest(Guid FoodId, decimal Grams);
 
 public sealed record CompleteRecipeRequest(
-    string Name, int Portions, IReadOnlyList<CompleteRecipeIngredientRequest> Ingredients);
+    string Name, int Portions, IReadOnlyList<CompleteRecipeIngredientRequest> Ingredients, int? Revision = null);

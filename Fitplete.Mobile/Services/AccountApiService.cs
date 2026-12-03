@@ -368,6 +368,7 @@ public sealed class AccountApiService
             HttpStatusCode.Unauthorized => "Forkert login eller udløbet session.",
             HttpStatusCode.Conflict => "Oplysningerne er allerede i brug.",
             HttpStatusCode.NotFound => "Brugeren blev ikke fundet.",
+            HttpStatusCode.TooManyRequests => "For mange loginforsøg. Prøv igen senere.",
             _ => $"Serveren returnerede HTTP {(int)response.StatusCode}."
         };
 
@@ -392,6 +393,9 @@ public sealed class AccountApiService
         {
         }
 
-        throw new ApiRequestException(response.StatusCode, message);
+        TimeSpan? retryAfter = response.Headers.RetryAfter?.Delta;
+        if (retryAfter is null && response.Headers.RetryAfter?.Date is { } retryAt)
+            retryAfter = retryAt - DateTimeOffset.UtcNow;
+        throw new ApiRequestException(response.StatusCode, message, retryAfter);
     }
 }

@@ -54,7 +54,7 @@
                 @_error
                 @if (_conflicted)
                 {
-                    <button type="button" @onclick="ReloadAsync">Genindlæs fra server</button>
+                    <CycleReload HasChanges="_dirty" IsBusy="@(_busy || _saving || _loading)" Reload="ReloadAsync" ButtonText="Genindlæs fra server" />
                 }
                 else if (!_completed)
                 {
@@ -304,6 +304,7 @@
 
     private DateOnly _returnDate = DateOnly.FromDateTime(DateTime.Today);
     private Guid? _loadedSessionId;
+    private Guid? _displayedSessionId;
     private int _loadVersion;
     private int _editVersion;
     private bool _dirty;
@@ -444,35 +445,16 @@
     {
         int version = ++_loadVersion;
         Guid id = SessionId;
+        bool retainDraft = _ready && _displayedSessionId == id;
         _loading = true;
-        _ready = false;
-        _error = null;
-        _conflicted = false;
-        _dirty = false;
-        _pendingNavigation = null;
-        _confirmDiscard = false;
-        _openNotes.Clear();
-        CloseSelector();
-        CloseSetTypePicker();
+        if (!retainDraft) { _ready = false; _error = null; _conflicted = false; _dirty = false; }
         await _saveGate.WaitAsync();
         try
         {
             if (_disposed || version != _loadVersion) return;
             WorkoutSessionItem item = await Sessions.GetAsync(id);
             if (_disposed || version != _loadVersion) return;
-            _revision = item.Revision;
-            _templateId = item.WorkoutTemplateId;
-            _startedAtUtc = DateTime.SpecifyKind(item.StartedAtUtc, DateTimeKind.Utc);
-            _completedAtUtc = item.CompletedAtUtc.HasValue
-                ? DateTime.SpecifyKind(item.CompletedAtUtc.Value, DateTimeKind.Utc)
-                : null;
-            _confirmFinish = false;
-            _completed = item.Status == WorkoutSessionState.Completed;
-            _restExerciseId = item.RestExerciseId;
-            _restEndsAtUtc = item.RestEndsAtUtc.HasValue && item.RestExerciseId.HasValue
-                ? DateTime.SpecifyKind(item.RestEndsAtUtc.Value, DateTimeKind.Utc)
-                : null;
-            _form = new WorkoutSessionForm
+            var form = new WorkoutSessionForm
             {
                 Title = item.Title,
                 Notes = item.Notes,
@@ -498,6 +480,20 @@
                             }).ToList()
                     }).ToList()
             };
+            _form = form;
+            _revision = item.Revision;
+            _templateId = item.WorkoutTemplateId;
+            _startedAtUtc = DateTime.SpecifyKind(item.StartedAtUtc, DateTimeKind.Utc);
+            _completedAtUtc = item.CompletedAtUtc.HasValue
+                ? DateTime.SpecifyKind(item.CompletedAtUtc.Value, DateTimeKind.Utc) : null;
+            _completed = item.Status == WorkoutSessionState.Completed;
+            _restExerciseId = item.RestExerciseId;
+            _restEndsAtUtc = item.RestEndsAtUtc.HasValue && item.RestExerciseId.HasValue
+                ? DateTime.SpecifyKind(item.RestEndsAtUtc.Value, DateTimeKind.Utc) : null;
+            _confirmFinish = false; _confirmDiscard = false;
+            _conflicted = false; _dirty = false; _error = null; _pendingNavigation = null;
+            _openNotes.Clear(); CloseSelector(); CloseSetTypePicker();
+            _displayedSessionId = id;
             _ready = true;
             _lastSaved = true;
             _clockUtc = DateTime.UtcNow;
@@ -508,8 +504,8 @@
         {
             if (!_disposed && version == _loadVersion)
             {
-                _ready = false;
-                _error = "Træningen kunne ikke hentes.";
+                _ready = retainDraft;
+                _error = retainDraft ? "Træningen kunne ikke hentes. Dine rettelser er stadig her; prøv igen." : "Træningen kunne ikke hentes.";
             }
         }
         finally

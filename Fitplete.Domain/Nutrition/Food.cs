@@ -3,6 +3,7 @@ namespace Fitplete.Domain.Nutrition;
 public sealed class Food
 {
     public const int MaxDisplayNameLength = 150 + 3 + 100;
+    public const decimal MaxNutrientValue = 999999.999m;
     public Guid Id { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public string? Brand { get; private set; }
@@ -84,30 +85,11 @@ public sealed class Food
                 "Brand must contain no more than 100 characters.", nameof(brand));
         }
 
-        if (caloriesPer100g < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(caloriesPer100g));
-        }
-
-        if (proteinPer100g < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(proteinPer100g));
-        }
-
-        if (carbohydratesPer100g < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(carbohydratesPer100g));
-        }
-
-        if (fatPer100g < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(fatPer100g));
-        }
-
-        if (fiberPer100g < 0m)
-        {
-            throw new ArgumentOutOfRangeException(nameof(fiberPer100g));
-        }
+        ValidateNutrient(caloriesPer100g, nameof(caloriesPer100g));
+        ValidateNutrient(proteinPer100g, nameof(proteinPer100g));
+        ValidateNutrient(carbohydratesPer100g, nameof(carbohydratesPer100g));
+        ValidateNutrient(fatPer100g, nameof(fatPer100g));
+        if (fiberPer100g.HasValue) ValidateNutrient(fiberPer100g.Value, nameof(fiberPer100g));
 
         Name = name.Trim();
         Brand = string.IsNullOrWhiteSpace(brand) ? null : brand.Trim();
@@ -116,6 +98,15 @@ public sealed class Food
         CarbohydratesPer100g = carbohydratesPer100g;
         FatPer100g = fatPer100g;
         FiberPer100g = fiberPer100g;
+    }
+
+    private static void ValidateNutrient(decimal value, string parameterName)
+    {
+        if (value < 0m || value > MaxNutrientValue)
+            throw new ArgumentOutOfRangeException(parameterName,
+                "Næringsværdier skal være mellem 0 og 999.999,999 pr. 100 g.");
+        if (decimal.Round(value, 3) != value)
+            throw new ArgumentException("Næringsværdier må højst have tre decimaler.", parameterName);
     }
 
     public NutritionValues CalculateNutrition(decimal grams)

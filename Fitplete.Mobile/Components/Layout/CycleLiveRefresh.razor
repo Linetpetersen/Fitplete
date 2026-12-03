@@ -1,0 +1,63 @@
+@implements IAsyncDisposable
+@using Fitplete.Mobile.Services
+@inject AppActivityService Activity
+@inject TimeProvider Clock
+
+@code {
+    [Parameter] public DateOnly? ServerToday { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter, EditorRequired] public Func<Task> Refresh { get; set; } = null!;
+    private readonly CancellationTokenSource _stop = new();
+    private Task? _watch;
+    private bool _pending, _running, _disposed;
+
+    protected override void OnInitialized()
+    {
+        Activity.ReturnedToForeground += OnReturn;
+        _watch = WatchDayAsync();
+    }
+
+    private void OnReturn() => _ = QueueRefreshAsync();
+
+    private async Task QueueRefreshAsync()
+    {
+        try { await InvokeAsync(async () => { _pending = true; await TryRefreshAsync(); }); }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) when (_disposed) { }
+    }
+
+    private async Task WatchDayAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30), Clock);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_stop.Token))
+                await InvokeAsync(async () =>
+                {
+                    if (Activity.IsForeground && ServerToday is { } day && CycleRefreshPolicy.Today(Clock) != day)
+                    { _pending = true; await TryRefreshAsync(); }
+                });
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (_disposed) { }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => TryRefreshAsync();
+
+    private async Task TryRefreshAsync()
+    {
+        if (_disposed || !_pending || _running || IsBusy || !Activity.IsForeground) return;
+        _pending = false; _running = true;
+        try { await Refresh(); }
+        finally { _running = false; }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        Activity.ReturnedToForeground -= OnReturn;
+        _stop.Cancel();
+        _stop.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

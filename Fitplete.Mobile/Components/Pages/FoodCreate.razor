@@ -1,6 +1,7 @@
 @page "/foods/create"
 @page "/foods/edit/{FoodId:guid}"
 @attribute [Authorize]
+@implements IDisposable
 @using System.Globalization
 @using System.Net
 @using Fitplete.Mobile.Models
@@ -12,6 +13,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@(IsEdit ? "Rediger fødevare" : "Opret fødevare") – Fitplete</PageTitle>
+<UnsavedChangesGuard @key="_loadVersion" @ref="_navigationGuard" HasChanges="_dirty" IsSaving="_saving" />
 
 <main class="food-create-page">
     <h1>@(IsEdit ? "Rediger fødevare" : "Opret fødevare")</h1>
@@ -29,7 +31,7 @@
     else if (_ready)
     {
         <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="food-create-edit">
-            <fieldset disabled="@_saving">
+            <fieldset disabled="@_saving" @oninput="MarkDirty" @onchange="MarkDirty">
             <DataAnnotationsValidator />
             <ValidationSummary />
 
@@ -126,6 +128,8 @@
     private bool _ready;
     private bool _saving;
     private bool _confirmDelete;
+    private bool _dirty, _disposed;
+    private UnsavedChangesGuard _navigationGuard = null!;
 
     private bool IsEdit
     {
@@ -160,6 +164,7 @@
     protected override async Task OnParametersSetAsync()
     {
         int version = ++_loadVersion;
+        _dirty = false;
         _loading = false;
         _error = null;
         _confirmDelete = false;
@@ -177,7 +182,7 @@
         {
             FoodItem food = await FoodApi.GetByIdAsync(FoodId!.Value);
 
-            if (version != _loadVersion) return;
+            if (_disposed || version != _loadVersion) return;
             if (AccountApi.CurrentUser is null || food.CreatedByUserId != AccountApi.CurrentUser.Id)
             {
                 _error = "Du kan kun redigere og slette fødevarer, du selv har oprettet.";
@@ -217,11 +222,13 @@
 
     private async Task SaveAsync()
     {
-        if (_saving || !_ready)
+        if (_saving || !_ready || _disposed)
         {
             return;
         }
 
+        int version = _loadVersion;
+        string destination = ReturnDestination;
         _saving = true;
         _error = null;
 
@@ -236,7 +243,9 @@
                 await FoodApi.CreateAsync(_form);
             }
 
-            Navigation.NavigateTo(ReturnDestination);
+            if (_disposed || version != _loadVersion) return;
+            _dirty = false; _saving = false;
+            _navigationGuard.NavigateAfterSave(destination);
         }
         catch (ApiRequestException exception)
         {
@@ -272,18 +281,22 @@
 
     private async Task DeleteAsync()
     {
-        if (_saving || !IsEdit || !_ready || !_confirmDelete)
+        if (_saving || !IsEdit || !_ready || !_confirmDelete || _disposed)
         {
             return;
         }
 
+        int version = _loadVersion;
+        string destination = ReturnDestination;
         _saving = true;
         _error = null;
 
         try
         {
             await FoodApi.DeleteAsync(FoodId!.Value);
-            Navigation.NavigateTo(ReturnDestination);
+            if (_disposed || version != _loadVersion) return;
+            _dirty = false; _saving = false;
+            _navigationGuard.NavigateAfterSave(destination);
         }
         catch (ApiRequestException exception)
         {
@@ -328,4 +341,6 @@
     {
         if (!_saving) Navigation.NavigateTo(ReturnDestination);
     }
+    private void MarkDirty() { if (_ready && !_saving && !_disposed) _dirty = true; }
+    public void Dispose() { _disposed = true; ++_loadVersion; }
 }

@@ -13,6 +13,8 @@
 
 <PageTitle>@(IsEdit ? "Rediger træning" : "Opret træning") – Fitplete</PageTitle>
 
+<UnsavedChangesGuard @key="_loadVersion" @ref="_navigationGuard" HasChanges="_hasChanges" IsSaving="_saving" />
+
 <main class="workout-form-page">
     <header>
         <h1>@(IsEdit ? "Rediger træning" : "Opret træning")</h1>
@@ -53,7 +55,7 @@
         <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="workout-template-form">
             <DataAnnotationsValidator />
             <ValidationSummary />
-            <fieldset disabled="@_saving" inert="@(_typePickerSet is not null)">
+            <fieldset disabled="@_saving" inert="@(_typePickerSet is not null)" @oninput="MarkChanged" @onchange="MarkChanged">
                 <label for="workout-name">Titel *</label>
                 <InputText id="workout-name" class="workout-input" @bind-Value="_form.Title" placeholder="Fx Upper Body" />
 
@@ -169,6 +171,8 @@
     private bool _loading;
     private bool _ready = true;
     private bool _saving;
+    private bool _hasChanges;
+    private UnsavedChangesGuard _navigationGuard = null!;
     private bool _disposed;
     private string? _error;
     private ElementReference _errorElement;
@@ -188,6 +192,7 @@
             DateTimeStyles.None, out DateOnly value) && value != default ? value : DateOnly.FromDateTime(DateTime.Today);
         _error = null;
         _form = new WorkoutTemplateForm();
+        _hasChanges = false;
         _revision = 0;
         _ready = !IsEdit;
         _loading = false;
@@ -266,6 +271,7 @@
     {
         if (_form.Exercises.Count >= 30 || _form.Exercises.Any(item => item.ExerciseId == exercise.Id)) return;
         _error = null;
+        MarkChanged();
         _form.Exercises.Add(new WorkoutTemplateExerciseForm
         {
             ExerciseId = exercise.Id,
@@ -285,7 +291,7 @@
     private void RemoveExercise(WorkoutTemplateExerciseForm exercise)
     {
         int? group = exercise.SupersetGroup;
-        _form.Exercises.Remove(exercise);
+        if (_form.Exercises.Remove(exercise)) MarkChanged();
         NormalizeSupersets(group);
     }
 
@@ -327,6 +333,7 @@
     private void UnlinkSuperset(WorkoutTemplateExerciseForm exercise)
     {
         int? group = exercise.SupersetGroup;
+        if (group.HasValue) MarkChanged();
         exercise.SupersetGroup = null;
         NormalizeSupersets(group);
     }
@@ -355,6 +362,7 @@
             }
         }
 
+        MarkChanged();
         source.SupersetGroup = group;
         partner.SupersetGroup = group;
         NormalizeSupersets(prior);
@@ -365,6 +373,7 @@
         int current = _form.Exercises.IndexOf(exercise);
         int destination = current + direction;
         if (current < 0 || destination < 0 || destination >= _form.Exercises.Count) return;
+        MarkChanged();
         _form.Exercises.RemoveAt(current);
         _form.Exercises.Insert(destination, exercise);
     }
@@ -373,6 +382,7 @@
     {
         if (exercise.Sets.Count >= 20) return;
         WorkoutTemplateSetForm last = exercise.Sets.LastOrDefault() ?? new WorkoutTemplateSetForm();
+        MarkChanged();
         exercise.Sets.Add(new WorkoutTemplateSetForm
         {
             TargetRepetitions = last.TargetRepetitions,
@@ -384,7 +394,12 @@
     private void RemoveSet(WorkoutTemplateExerciseForm exercise, WorkoutTemplateSetForm set)
     {
         if (exercise.Sets.Count <= 1) return;
-        exercise.Sets.Remove(set);
+        if (exercise.Sets.Remove(set)) MarkChanged();
+    }
+
+    private void MarkChanged()
+    {
+        if (_ready && !_saving && !_disposed) _hasChanges = true;
     }
 
     private async Task SaveAsync()
@@ -439,7 +454,12 @@
                 await Templates.CreateAsync(request);
             }
 
-            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+            if (!_disposed && version == _loadVersion)
+            {
+                _hasChanges = false;
+                _saving = false;
+                _navigationGuard.NavigateAfterSave(destination);
+            }
         }
         catch (ApiRequestException exception) when (exception.StatusCode == System.Net.HttpStatusCode.Conflict)
         {
@@ -479,8 +499,11 @@
     private void ChooseSetType(WorkoutSetKind kind)
     {
         if (_saving || _disposed || _typePickerSet is null || !Enum.IsDefined(kind)) return;
-        if (_form.Exercises.Any(exercise => exercise.Sets.Contains(_typePickerSet)))
+        if (_typePickerSet.SetType != kind && _form.Exercises.Any(exercise => exercise.Sets.Contains(_typePickerSet)))
+        {
+            MarkChanged();
             _typePickerSet.SetType = kind;
+        }
         CloseSetTypePicker();
     }
 

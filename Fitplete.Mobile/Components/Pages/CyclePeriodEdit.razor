@@ -1,0 +1,163 @@
+@page "/cycle/periods/create"
+@page "/cycle/periods/edit/{PeriodId:guid}"
+@attribute [Authorize]
+@implements IDisposable
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using System.Net
+@inject CycleApiService Api
+
+<PageTitle>@(PeriodId.HasValue ? "Rediger menstruation" : "Registrér menstruation") – Fitplete</PageTitle>
+<UnsavedChangesGuard @key="_version" @ref="_guard" HasChanges="_dirty" IsSaving="_busy" />
+<CycleLiveRefresh ServerToday="@(_ready ? _today : null)" IsBusy="@(_busy || _loading || _refreshing)" Refresh="RefreshAsync" />
+<main class="cycle-page">
+    <h1>@(PeriodId.HasValue ? "Rediger menstruation" : "Registrér menstruation")</h1>
+    @if (_error is not null) { <p class="cycle-error" role="alert" tabindex="-1" @ref="_errorElement">@_error</p> }
+    @if (_conflict) { <CycleReload HasChanges="_dirty" IsBusy="@(_busy || _loading || _refreshing)" Reload="ReloadAsync" /> }
+    @if (_refreshError is not null) { <p class="cycle-muted" role="status">@_refreshError</p> }
+    @if (_loading) { <p role="status">Henter menstruation ...</p> }
+    else if (_ready)
+    {
+        <section class="cycle-card">
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="cycle-period">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <fieldset disabled="@_busy" @oninput="MarkDirty" @onchange="MarkDirty">
+                    <label for="period-start">Startdato *</label>
+                    <InputDate id="period-start" @bind-Value="_form.StartDate" max="@CycleLabels.Iso(_today)" required />
+                    <label for="period-end">Sidste menstruationsdag</label>
+                    <InputDate id="period-end" @bind-Value="_form.EndDate" min="@CycleLabels.Iso(_form.StartDate)" max="@CycleLabels.Iso(_today)" aria-describedby="period-end-help" />
+                    @if (_expectedEndDate.HasValue && !_form.EndDate.HasValue)
+                    { <p class="cycle-muted">Forventet sidste menstruationsdag: @CycleLabels.Date(_expectedEndDate.Value).</p> }
+                    <p id="period-end-help" class="cycle-muted">Her vælges den sidste dag med menstruation. Uden en manuel slutdato afsluttes registreringen automatisk efter den gemte menstruationslængde. Knappen Slut menstruation bruger den første dag uden menstruation.</p>
+                    @if (_automaticallyEnded) { <p class="cycle-muted">Denne slutdato er automatisk udfyldt. Du kan ændre den, hvis menstruationen sluttede før eller senere.</p> }
+                    @if (PeriodId.HasValue && !_form.EndDate.HasValue)
+                    { <button type="button" class="secondary" @onclick="EndToday">Sæt sidste menstruationsdag til i dag</button> }
+                    <div class="cycle-actions"><button type="submit" disabled="@(_refreshing || _conflict)">@(_busy ? "Gemmer ..." : "Gem menstruation")</button><a href="@BackUrl">Annuller</a></div>
+                </fieldset>
+            </EditForm>
+        </section>
+        @if (PeriodId.HasValue)
+        {
+            @if (_confirmDelete)
+            {
+                <section class="cycle-card cycle-delete-confirm" role="alertdialog" aria-labelledby="delete-period-title" tabindex="-1" @ref="_deleteElement">
+                    <h2 id="delete-period-title">Slet menstruation?</h2>
+                    <p>Registreringen fjernes. Dagens symptomer bevares.</p>
+                    <div class="cycle-actions"><button type="button" class="danger" disabled="@_busy" @onclick="DeleteAsync">Ja, slet menstruation</button>
+                        <button type="button" class="secondary" disabled="@_busy" @onclick="() => _confirmDelete = false">Behold registrering</button></div>
+                </section>
+            }
+            else
+            { <button type="button" class="cycle-delete-button" disabled="@_busy" @onclick="ConfirmDelete">Slet menstruation</button> }
+        }
+    }
+</main>
+
+@code {
+    [Parameter] public Guid? PeriodId { get; set; }
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private CyclePeriodForm _form = new();
+    private DateOnly _date, _today;
+    private DateOnly? _expectedEndDate;
+    private bool _automaticallyEnded;
+    private int _version, _revision;
+    private bool _dirty, _busy, _ready, _loading, _disposed, _confirmDelete, _focusDelete;
+    private bool _refreshing, _conflict;
+    private string? _refreshError;
+    private ElementReference _deleteElement;
+    private string? _error;
+    private string? _lastError;
+    private ElementReference _errorElement;
+    private UnsavedChangesGuard _guard = null!;
+    private string BackUrl => $"/cycle?date={CycleLabels.Iso(_date)}";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_version; _date = CycleLabels.ParseDate(RequestedDate);
+        _loading = true; _ready = false; _dirty = false; _error = null; _confirmDelete = false; _expectedEndDate = null; _automaticallyEnded = false;
+        _refreshing = false; _conflict = false; _refreshError = null;
+        try
+        {
+            await ReadAndApplyAsync(version, preserveChanges: false);
+        }
+        catch (ApiRequestException e) { if (!_disposed && version == _version) { _error = e.Message; _conflict |= e.StatusCode == HttpStatusCode.Conflict; } }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Registreringen kunne ikke hentes. Gå tilbage, og prøv igen."; }
+        finally { if (!_disposed && version == _version) _loading = false; }
+    }
+    private async Task ReadAndApplyAsync(int version, bool preserveChanges)
+    {
+        var overview = await Api.GetAsync(_date);
+        CyclePeriodEditItem? edit = PeriodId.HasValue ? await Api.GetPeriodAsync(PeriodId.Value) : null;
+        if (_disposed || version != _version) return;
+        int revision = edit?.Revision ?? overview.Revision;
+        bool keepDraft = preserveChanges && (_dirty || _conflict);
+        _today = overview.Today;
+        _expectedEndDate = edit?.Period.ExpectedEndDate;
+        _automaticallyEnded = edit?.Period.IsAutomaticallyEnded ?? false;
+        if (keepDraft && _revision != revision)
+        { _conflict = true; _error = "Der er nye cyklusoplysninger på serveren. Dine ugemte rettelser er bevaret."; }
+        if (!keepDraft)
+        {
+            _revision = revision;
+            _form = edit is null ? new() { StartDate = _date <= _today ? _date : _today }
+                : new() { StartDate = edit.Period.StartDate, EndDate = edit.Period.EndDate };
+            _dirty = false; _conflict = false; _confirmDelete = false; _error = null;
+        }
+        _ready = true; _refreshError = null;
+    }
+    private async Task RefreshAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing) return;
+        int version = _version; _refreshing = true; StateHasChanged();
+        try { await ReadAndApplyAsync(version, preserveChanges: true); }
+        catch (Exception) { if (!_disposed && version == _version) _refreshError = "Registreringen kunne ikke opdateres. Dine rettelser er stadig her."; }
+        finally { if (!_disposed && version == _version) { _refreshing = false; StateHasChanged(); } }
+    }
+    private async Task ReloadAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing) return;
+        int version = _version; _busy = true;
+        try { await ReadAndApplyAsync(version, preserveChanges: false); }
+        catch (Exception) { if (!_disposed && version == _version) _error = "De nyeste oplysninger kunne ikke hentes. Dine rettelser er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+    private void MarkDirty() { if (!_busy) _dirty = true; }
+    private void EndToday() { if (!_busy) { _form.EndDate = _today; MarkDirty(); } }
+    private async Task SaveAsync()
+    {
+        if (_busy || _refreshing || _conflict || !_ready || _disposed) return;
+        if (_form.StartDate == default || _form.StartDate > _today || _form.EndDate > _today || _form.EndDate < _form.StartDate)
+        { _error = "Kontrollér datoerne. Slutdatoen skal være på eller efter startdatoen, og datoerne må højst være i dag."; return; }
+        await MutateAsync(() => Api.SavePeriodAsync(PeriodId, new(_form.StartDate, _form.EndDate, _revision)));
+    }
+    private void ConfirmDelete() { _confirmDelete = true; _focusDelete = true; }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_disposed && _lastError != _error)
+        {
+            _lastError = _error;
+            if (_error is not null) await _errorElement.FocusAsync();
+        }
+        if (_focusDelete && _confirmDelete && !_disposed) { _focusDelete = false; await _deleteElement.FocusAsync(); }
+    }
+    private async Task DeleteAsync()
+    {
+        if (_busy || _refreshing || _conflict || !PeriodId.HasValue || !_confirmDelete || _disposed) return;
+        await MutateAsync(() => Api.DeletePeriodAsync(PeriodId.Value, _revision));
+    }
+    private async Task MutateAsync(Func<Task<CycleSaveResult>> mutation)
+    {
+        int version = _version; string destination = BackUrl; _busy = true; _error = null;
+        try
+        {
+            await mutation();
+            if (_disposed || version != _version) return;
+            _dirty = false; _busy = false; _guard.NavigateAfterSave(destination);
+        }
+        catch (ApiRequestException e) { if (!_disposed && version == _version) { _error = e.Message; _conflict |= e.StatusCode == HttpStatusCode.Conflict; } }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Registreringen kunne ikke gemmes. Dine rettelser er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+    public void Dispose() { _disposed = true; ++_version; }
+}

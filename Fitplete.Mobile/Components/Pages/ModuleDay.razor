@@ -1,4 +1,3 @@
-@page "/cycle"
 @page "/habits"
 @attribute [Authorize]
 @implements IDisposable
@@ -87,9 +86,12 @@
         CalendarArea area = _area;
         try
         {
-            IReadOnlyList<CalendarEntry> entries = await CalendarData.GetEntriesAsync(selectedDate, selectedDate);
+            CalendarLoadResult result = await CalendarData.GetLoadResultAsync(selectedDate, selectedDate);
             if (!_disposed && version == _loadVersion)
-                _entries = entries.Where(entry => entry.Date == selectedDate && entry.Area == area).ToList();
+            {
+                _entries = result.Entries.Where(entry => entry.Date == selectedDate && entry.Area == area).ToList();
+                if (result.FailedAreas.Contains(area)) _error = "Dagens registreringer kunne ikke indlæses.";
+            }
         }
         catch (Exception)
         {

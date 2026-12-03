@@ -61,9 +61,9 @@ public sealed class RecipesController : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
-    public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Delete(Guid id, [FromQuery] int? revision, CancellationToken cancellationToken)
     {
-        await _recipes.DeleteAsync(id, GetCurrentUserId(), cancellationToken);
+        await _recipes.DeleteAsync(id, GetCurrentUserId(), revision, cancellationToken);
         return NoContent();
     }
 

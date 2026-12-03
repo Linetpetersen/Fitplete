@@ -1,0 +1,76 @@
+.cycle-page { max-width: 680px; margin: 0 auto; padding: 1rem 1.1rem 2rem; color: #352c30; }
+.cycle-page h1 { color: #901f46; font-size: 1.65rem; margin: .5rem 0 1.25rem; }
+.cycle-page h2 { font-size: 1.05rem; margin: 0 0 .85rem; overflow-wrap: anywhere; }
+.cycle-card { margin: 1rem 0; padding: 1.1rem; border: 1px solid #f1d3df; border-radius: 1.2rem; background: white; }
+.cycle-card-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+.cycle-estimate-card { border-style: dashed; background: #fffafb; }
+.cycle-badge { border: 1px dashed #bd6a88; border-radius: 1rem; color: #901f46; padding: .2rem .55rem; font-size: .7rem; }
+.cycle-prediction { display: block; font-size: 1.4rem; color: #901f46; margin: .35rem 0 .75rem; }
+.cycle-muted { color: #7d6d73; font-size: .85rem; line-height: 1.5; margin: .6rem 0; }
+.cycle-page fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.cycle-page label:not(.cycle-symptom) { display: block; font-size: .85rem; font-weight: 600; margin: .85rem 0 .4rem; }
+.cycle-page input:not([type=checkbox]):not([type=radio]), .cycle-page select, .cycle-page textarea {
+    box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; border: 1px solid #edc7d7; border-radius: .75rem;
+    padding: .6rem .7rem; background: white; color: #352c30; font: inherit;
+}
+.cycle-page button, .cycle-button { display: inline-flex; justify-content: center; align-items: center; min-height: 42px;
+    border: 1px solid #901f46; border-radius: .75rem; padding: .55rem .85rem; background: #901f46;
+    color: white; font: inherit; font-size: .85rem; font-weight: 600; text-decoration: none; cursor: pointer; }
+.cycle-page button.secondary, .cycle-button.secondary { color: #901f46; background: white; border-color: #edc7d7; }
+.cycle-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; margin-top: 1rem; }
+.cycle-actions a, .cycle-text-link { color: #901f46; font-size: .85rem; font-weight: 600; }
+.cycle-page.cycle-dashboard { max-width: 720px; padding: 16px 16px 100px; color: #382630; }
+.cycle-dashboard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 14px; }
+.cycle-head-spacer { width: 43px; height: 43px; flex-shrink: 0; }
+.cycle-dashboard-date { display: flex; gap: 12px; align-items: center; justify-content: center; text-align: center; }
+.cycle-dashboard-date h1 { color: inherit; font-size: 1.4rem; font-weight: 800; margin: 0; text-transform: capitalize; }
+.cycle-dashboard-date span { font-size: .86rem; color: #7e6170; text-transform: capitalize; }
+.cycle-page .cycle-head-chevron { font: revert; display: inline-block; min-height: 0; padding: revert; border: none; border-radius: 0; background: none; color: #901f46; font-size: 2rem; font-weight: 400; line-height: 1; }
+.cycle-page .cycle-head-round { font: revert; width: 43px; height: 43px; min-height: 43px; padding: revert; border: 1px solid #ebd8df; border-radius: 50%; background: #fff; color: #901f46; font-size: 1.35rem; font-weight: 400; flex-shrink: 0; }
+.cycle-day-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; padding: 10px 0 18px; }
+.cycle-page .cycle-strip-day { font: revert; display: flex; flex-direction: column; min-height: 0; padding: 10px 2px; gap: 4px; background: none; border: 1px solid transparent; border-radius: 15px; color: #79626d; font-weight: 400; }
+.cycle-strip-day span { font-size: .77rem; text-transform: capitalize; }
+.cycle-strip-day strong { font-size: 1rem; }
+.cycle-strip-day span.cycle-day-number { font-size: clamp(7px, 1.8vw, 9px); line-height: 1.2; white-space: nowrap; font-weight: 400; }
+.cycle-page .cycle-strip-day.estimated-period { border-style: dashed; border-color: #bb6b89; }
+.cycle-period-day { color: #901f46; font-size: .9rem; }
+.cycle-calendar-key { display: flex; align-items: center; gap: .4rem; color: #7d6d73; font-size: .7rem; margin: -.4rem 0 .75rem; }
+.cycle-forecast-swatch { display: inline-block; flex: 0 0 10px; height: 10px; background: #fce5ed; border: 1px dashed #bb6b89; border-radius: 3px; }
+.cycle-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.cycle-stat-grid > div { display: flex; flex-direction: column; gap: .4rem; min-width: 0; padding: .65rem; border-radius: .75rem; background: #fff7f9; }
+.cycle-stat-grid span, .cycle-stat-grid small { font-size: .75rem; color: #7d6d73; overflow-wrap: anywhere; }
+.cycle-stat-grid strong { color: #901f46; font-size: 1.1rem; overflow-wrap: anywhere; }
+.cycle-page .cycle-strip-day.selected { background: #901f46; color: white; }
+.cycle-dashboard .cycle-estimate-card { margin-top: 0; }
+.cycle-symptoms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.cycle-symptom { display: flex; gap: .35rem; align-items: center; min-width: 0; min-height: 34px; padding: .25rem .4rem; border: 1px solid #f1d3df; border-radius: .55rem; font-size: .78rem; line-height: 1.25; cursor: pointer; box-sizing: border-box; }
+.cycle-option-label { min-width: 0; flex: 1; overflow-wrap: anywhere; white-space: normal; }
+.cycle-symptom:has(input:checked) { background: #fff0f5; border-color: #901f46; }
+.cycle-symptom input { accent-color: #901f46; width: 15px; height: 15px; flex: 0 0 15px; margin: 0; }
+.cycle-page .cycle-bleeding { margin-bottom: 1rem; }
+.cycle-page .cycle-inline-clear { min-height: 28px; margin-top: .25rem; padding: .1rem 0; border: 0; background: transparent; color: #901f46; font-size: .75rem; text-decoration: underline; }
+.cycle-page textarea { display: block; resize: vertical; line-height: 1.5; }
+.cycle-note-count { display: block; text-align: right; margin-top: .25rem; color: #7d6d73; font-size: .7rem; }
+.cycle-prediction-settings { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid #f1d3df; }
+.cycle-prediction-preview { padding: .6rem; background: #fff0f5; border-radius: .6rem; color: #901f46; font-size: .85rem; }
+.cycle-automatic-option { min-height: 40px; }
+.cycle-page fieldset.cycle-moods { margin-top: .75rem; }
+.cycle-events-card { padding: .8rem; }
+.cycle-symptom-outlook { background: #fffafb; }
+.cycle-symptom-outlook ul { list-style: none; margin: 0; padding: 0; }
+.cycle-symptom-outlook li { display: grid; gap: .25rem; padding: .6rem 0; border-top: 1px solid #fae5ed; }
+.cycle-symptom-outlook li strong { color: #901f46; font-size: .9rem; }
+.cycle-symptom-outlook li span { color: #7d6d73; font-size: .8rem; line-height: 1.5; overflow-wrap: anywhere; }
+.cycle-event-group legend { float: none; width: auto; padding: 0; margin: 0 0 .5rem; font-size: .85rem; font-weight: 600; }
+.cycle-period-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin: .25rem 0 1rem; }
+.cycle-page .cycle-start-button { min-height: 36px; font-size: .8rem; padding: .45rem .65rem; }
+.cycle-page .cycle-strip-day.menstruation-day { background: #fce5ed; color: #901f46; border-color: #f1bfd1; }
+.cycle-page .cycle-strip-day.menstruation-day.selected { background: #f3aec7; color: #671330; border-color: #901f46; }
+.cycle-history-row { display: grid; gap: .25rem; padding: .85rem 0; border-top: 1px solid #fae5ed; color: #352c30; text-decoration: none; font-size: .9rem; }
+.cycle-history-row > span:not(.cycle-text-link) { color: #7d6d73; font-size: .8rem; }
+.cycle-pagination { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: 1rem; font-size: .8rem; }
+.cycle-error { border: 1px solid #dca5b9; border-radius: .75rem; background: #fff0f5; color: #7c1b3d; padding: .8rem; font-size: .85rem; }
+.cycle-page .cycle-delete-button { background: transparent; color: #901f46; border-color: #edc7d7; }
+.cycle-page button:disabled { opacity: .5; cursor: default; }
+.cycle-page a:focus-visible, .cycle-page button:focus-visible, .cycle-page input:focus-visible, .cycle-page select:focus-visible { outline: 2px solid #901f46; outline-offset: 3px; }
+@media (max-width: 340px) { .cycle-page { padding-inline: .8rem; } }

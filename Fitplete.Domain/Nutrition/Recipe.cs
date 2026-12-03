@@ -7,6 +7,7 @@ public sealed class Recipe
     public Guid Id { get; private set; }
     public string Name { get; private set; } = string.Empty;
     public int Portions { get; private set; }
+    public int Revision { get; private set; } = 1;
     public Guid? CreatedByUserId { get; private set; }
 
     public IReadOnlyCollection<RecipeIngredient> Ingredients => _ingredients.AsReadOnly();
@@ -26,6 +27,11 @@ public sealed class Recipe
         CreatedByUserId = createdByUserId;
 
         UpdateDetails(name, portions);
+    }
+
+    public void IncrementRevision()
+    {
+        Revision = checked(Revision + 1);
     }
 
     public void UpdateDetails(string name, int portions)

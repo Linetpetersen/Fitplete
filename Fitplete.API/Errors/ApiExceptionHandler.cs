@@ -1,5 +1,7 @@
 using Fitplete.Application.Nutrition.Exceptions;
+using Fitplete.Application.Cycle;
 using Fitplete.Application.Training.Exceptions;
+using Fitplete.Application.Account.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +27,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
     {
         int statusCode = exception switch
         {
+            LoginLockedException => StatusCodes.Status429TooManyRequests,
             ArgumentException => StatusCodes.Status400BadRequest,
 
             UnauthorizedAccessException =>
@@ -37,6 +40,8 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             WorkoutSessionAccessDeniedException => StatusCodes.Status403Forbidden,
             WorkoutSessionConflictException => StatusCodes.Status409Conflict,
             WorkoutTemplateConflictException => StatusCodes.Status409Conflict,
+            RecipeConflictException => StatusCodes.Status409Conflict,
+            CycleConflictException => StatusCodes.Status409Conflict,
 
             KeyNotFoundException =>
                 StatusCodes.Status404NotFound,
@@ -55,6 +60,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             403 => "Forbidden",
             404 => "Not Found",
             409 => "Conflict",
+            429 => "Too Many Requests",
             _ => "Internal Server Error"
         };
 
@@ -70,6 +76,7 @@ public sealed class ApiExceptionHandler : IExceptionHandler
             403 => "You can only change or delete foods you created.",
             404 => "The requested resource was not found.",
             409 => exception.Message,
+            429 => exception.Message,
             _ => "An unexpected error occurred."
         };
 
@@ -81,6 +88,8 @@ public sealed class ApiExceptionHandler : IExceptionHandler
         }
 
         httpContext.Response.StatusCode = statusCode;
+        if (exception is LoginLockedException locked)
+            httpContext.Response.Headers.RetryAfter = locked.RetryAfterSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         var problemDetails = new ProblemDetails
         {

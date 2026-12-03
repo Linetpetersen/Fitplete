@@ -6,6 +6,39 @@ namespace Fitplete.Tests.Nutrition;
 [TestFixture]
 public sealed class FoodTests
 {
+    [TestCase(0)]
+    [TestCase(1)]
+    [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    public void Nutrients_OutsideSqlPrecision_AreRejectedWithoutChangingFood(int field)
+    {
+        Food food = CreateOats();
+        foreach (decimal invalid in new[] { -0.001m, 1000000m, 0.0001m, 12.3456m, decimal.MaxValue })
+        {
+            decimal[] values = [370m, 13m, 60m, 7m, 10m];
+            values[field] = invalid;
+            Assert.Catch<ArgumentException>(() => new Food("New", values[0], values[1], values[2], values[3], values[4]));
+            Assert.Catch<ArgumentException>(() => food.Update("Changed", values[0], values[1], values[2], values[3], values[4], "Changed brand"));
+            Assert.That(food.Name, Is.EqualTo("Oats"));
+            Assert.That(food.Brand, Is.Null);
+            Assert.That(food.CalculateNutrition(100m), Is.EqualTo(new NutritionValues(370m, 13m, 60m, 7m, 10m)));
+        }
+    }
+
+    [Test]
+    public void Nutrients_SqlBoundariesAndUnknownFiber_AreAcceptedExactly()
+    {
+        var food = new Food("Boundary", 999999.999m, 0m, 123.456m, 1.2300m, null);
+        Assert.That(food.CaloriesPer100g, Is.EqualTo(999999.999m));
+        Assert.That(food.ProteinPer100g, Is.Zero);
+        Assert.That(food.CarbohydratesPer100g, Is.EqualTo(123.456m));
+        Assert.That(food.FatPer100g, Is.EqualTo(1.23m));
+        Assert.That(food.FiberPer100g, Is.Null);
+        food.Update("Boundary", 0m, 999999.999m, 999999.999m, 999999.999m, 999999.999m);
+        Assert.That(food.FiberPer100g, Is.EqualTo(999999.999m));
+    }
+
     private static Food CreateOats()
     {
         return new Food(

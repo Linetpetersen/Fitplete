@@ -1,0 +1,386 @@
+@page "/cycle"
+@attribute [Authorize]
+@implements IDisposable
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using System.Net
+@inject CycleApiService Api
+@inject NavigationManager Navigation
+
+<PageTitle>Cyklus – Fitplete</PageTitle>
+<UnsavedChangesGuard @key="_version" @ref="_guard" HasChanges="_dirty" IsSaving="_busy" />
+<CycleLiveRefresh ServerToday="_overview?.Today" IsBusy="@(_busy || _loading || _refreshing || _calendarBusy || _historyBusy)" Refresh="RefreshAsync" />
+<main class="cycle-page cycle-dashboard">
+    <header class="cycle-dashboard-head">
+        <span class="cycle-head-spacer" aria-hidden="true"></span>
+        <div class="cycle-dashboard-date">
+            <button type="button" class="cycle-head-chevron" aria-label="Forrige uge" disabled="@(_busy || _loading || _refreshing || _calendarBusy)" @onclick="() => ChangeWeekAsync(-1)">‹</button>
+            <div><h1>@DayTitle</h1><span>@CycleLabels.Date(_date)</span></div>
+            <button type="button" class="cycle-head-chevron" aria-label="Næste uge" disabled="@(_busy || _loading || _refreshing || _calendarBusy)" @onclick="() => ChangeWeekAsync(1)">›</button>
+        </div>
+        <button type="button" class="cycle-head-round" aria-label="Cyklusindstillinger" title="Cyklusindstillinger" @onclick="OpenSettings">⚙</button>
+    </header>
+    <nav class="cycle-day-strip" aria-label="Vælg dag">
+        @foreach (var date in VisibleWeek)
+        {
+            <button type="button" class="@DayClass(date)"
+                    aria-label="@date.ToString("dddd d. MMMM", CycleLabels.Danish)" aria-pressed="@(date == _date ? "true" : "false")"
+                    aria-current="@(date == _overview?.Today ? "date" : null)"
+                    disabled="@(_busy || _loading || _refreshing || _calendarBusy)" @onclick="() => SelectDate(date)">
+                <span>@date.ToString("ddd", CycleLabels.Danish).TrimEnd('.')</span>
+                @if (CalendarDay(date)?.CycleDay is int cycleDay)
+                { <span class="cycle-day-number" title="@(CalendarDay(date)!.IsCycleDayEstimated ? "Forventet cyklusdag" : "Cyklusdag fra registreret start")">Cyklus @cycleDay</span> }
+                <strong>@date.Day</strong>
+            </button>
+        }
+    </nav>
+    @if (_calendarError is not null) { <p class="cycle-error" role="alert">@_calendarError</p> }
+    @if (_calendar.Any(d => d.IsEstimate && d.Menstruation))
+    { <p class="cycle-calendar-key"><span class="cycle-forecast-swatch" aria-hidden="true"></span> Stiplet lyserød: forventet menstruation</p> }
+    @if (_error is not null) { <p class="cycle-error" role="alert" tabindex="-1" @ref="_errorElement">@_error</p> }
+    @if (_conflict) { <CycleReload HasChanges="_dirty" IsBusy="@(_busy || _loading || _refreshing || _calendarBusy || _historyBusy)" Reload="ReloadAsync" /> }
+    @if (_refreshError is not null) { <p class="cycle-muted" role="status">@_refreshError</p> }
+    @if (_dayMessage is not null) { <p class="cycle-muted" role="status">@_dayMessage</p> }
+    @if (_loading) { <p role="status">Henter cyklus ...</p> }
+    else if (_overview is not null)
+    {
+        <div class="cycle-period-toolbar">
+            @if (_overview.Period is { } currentPeriod)
+            { <strong class="cycle-period-day" aria-live="polite">Menstruation dag @(_date.DayNumber - currentPeriod.StartDate.DayNumber + 1)</strong> }
+            else
+            { <button type="button" class="secondary cycle-start-button" disabled="@(_busy || _refreshing || _conflict || _calendarBusy || _date > _overview.Today)" @onclick="StartPeriodAsync">Start menstruation</button> }
+            <button type="button" class="secondary cycle-start-button" disabled="@(_busy || _refreshing || _conflict || _calendarBusy || _date > _overview.Today || _overview.StoppablePeriod is null)" @onclick="StopPeriodAsync">Slut menstruation</button>
+            @if (_overview.Period is { } period)
+            { <a class="cycle-text-link" href="@EditUrl(period.Id)">Rediger menstruation</a> }
+        </div>
+        @if (_periodSaved) { <p class="cycle-muted" role="status">@_periodMessage</p> }
+        @if (_overview.TypicalCycleLength is null || _overview.TypicalPeriodLength is null || _overview.TypicalCycleLength <= _overview.TypicalPeriodLength)
+        { <p class="cycle-muted"><a class="cycle-text-link" href="@($"/cycle/settings?date={CycleLabels.Iso(_date)}")">Udfyld cyklus- og menstruationslængde</a> for at se forventede menstruationsdage.</p> }
+        @if (_date == _overview.Today && _symptomOutlook is { Patterns.Count: > 0 } outlook)
+        {
+            <section class="cycle-card cycle-symptom-outlook" aria-labelledby="symptom-outlook-title">
+                <h2 id="symptom-outlook-title">Mulige symptomer i morgen</h2>
+                <ul>
+                    @foreach (var pattern in outlook.Patterns)
+                    {
+                        <li><strong>@CycleLabels.Symptom(pattern.Symptom)</strong>
+                            <span>Registreret på cyklusdag @outlook.CycleDay i tidligere cyklusser</span></li>
+                    }
+                </ul>
+            </section>
+        }
+        @if (_date == _overview.Today && _symptomOutlookError is not null)
+        { <p class="cycle-muted" role="status">@_symptomOutlookError</p> }
+        <section class="cycle-card cycle-events-card">
+            <h2>Begivenheder</h2>
+                <form @onsubmit="SaveDayAsync" @onsubmit:preventDefault>
+                    <fieldset disabled="@_busy" @onchange="MarkDirty" @oninput="MarkDirty">
+                        <fieldset class="cycle-event-group cycle-bleeding">
+                            <legend>Blødning</legend>
+                            <div class="cycle-symptoms">
+                                @foreach (var bleeding in Enum.GetValues<CycleBleedingOption>())
+                                {
+                                    <label class="cycle-symptom"><input type="radio" name="bleeding" checked="@(_bleeding == bleeding)" @onchange="() => SetBleeding(bleeding)" /><span class="cycle-option-label">@CycleLabels.Bleeding(bleeding)</span></label>
+                                }
+                            </div>
+                            @if (_bleeding.HasValue)
+                            { <button type="button" class="cycle-inline-clear" @onclick="() => SetBleeding(null)">Ryd blødning</button> }
+                        </fieldset>
+                        <fieldset class="cycle-event-group">
+                            <legend>Symptomer</legend>
+                            <div class="cycle-symptoms">
+                            @foreach (var symptom in Enum.GetValues<CycleSymptomOption>().Where(s => s != CycleSymptomOption.None))
+                            {
+                                <label class="cycle-symptom" @key="symptom"><input type="checkbox" checked="@_symptoms.HasFlag(symptom)" @onchange="e => ToggleSymptom(symptom, e)" /><span class="cycle-option-label">@CycleLabels.Symptom(symptom)</span></label>
+                            }
+                            </div>
+                        </fieldset>
+                        <fieldset class="cycle-moods cycle-event-group">
+                            <legend>Humør</legend>
+                            <div class="cycle-symptoms">
+                                @foreach (var mood in Enum.GetValues<CycleMoodOption>())
+                                {
+                                    <label class="cycle-symptom"><input type="checkbox" checked="@_moods.Contains(mood)" @onchange="e => ToggleMood(mood, e)" /><span class="cycle-option-label">@CycleLabels.Mood(mood)</span></label>
+                                }
+                            </div>
+                        </fieldset>
+                        <div class="cycle-day-note">
+                            <label for="cycle-note">Dagsnote</label>
+                            <textarea id="cycle-note" rows="3" maxlength="1000" @bind="_note" @bind:event="oninput" aria-describedby="cycle-note-count" placeholder="Skriv om din dag ..."></textarea>
+                            <span id="cycle-note-count" class="cycle-note-count">@_note.Length / 1.000 tegn</span>
+                        </div>
+                        <div class="cycle-actions"><button type="submit" disabled="@(!_dirty || _busy || _refreshing || _conflict)">@(_busy ? "Gemmer ..." : "Gem begivenheder")</button>
+                            <button type="button" class="secondary" @onclick="ClearDay" disabled="@(_symptoms == CycleSymptomOption.None && _moods.Count == 0 && _bleeding is null && _note.Length == 0)">Ryd dagen</button></div>
+                    </fieldset>
+                </form>
+                @if (_saved) { <p class="cycle-muted" role="status">Begivenheder gemt.</p> }
+        </section>
+        <section class="cycle-card cycle-statistics" aria-label="Cyklusstatistik">
+            <h2>Din cyklusstatistik</h2>
+            @if (_statistics is { } stats)
+            {
+                <p class="cycle-muted">@stats.CompletedPeriodCount @(stats.CompletedPeriodCount == 1 ? "afsluttet menstruation" : "afsluttede menstruationer")</p>
+                <div class="cycle-stat-grid">
+                    <div><span>Menstruationslængde</span><strong>@AverageDays(stats.AveragePeriodLength)</strong>
+                        @if (stats.ShortestPeriodLength.HasValue) { <small>@stats.ShortestPeriodLength–@stats.LongestPeriodLength dage · kortest–længst</small> }
+                    </div>
+                    <div><span>Cykluslængde</span><strong>@AverageDays(stats.AverageCycleLength)</strong>
+                        @if (stats.ShortestCycleLength.HasValue) { <small>@stats.ShortestCycleLength–@stats.LongestCycleLength dage · kortest–længst</small> }
+                        @if (stats.CompletedCycleCount > 0) { <small>@stats.CompletedCycleCount @(stats.CompletedCycleCount == 1 ? "målt cyklus" : "målte cyklusser")</small> }
+                    </div>
+                </div>
+                <p class="cycle-muted">Afsluttede registreringer, også automatisk afsluttede. Fremtidige forventninger tæller ikke med.</p>
+            }
+            else { <p class="cycle-muted">@(_statisticsError ?? "Henter statistik ...")</p> }
+        </section>
+        <section class="cycle-card">
+            <h2>Mine menstruationer</h2>
+            @if (_periods?.Items.Count == 0) { <p class="cycle-muted">Du har ikke registreret nogen menstruationer endnu.</p> }
+            @if (_periods is not null)
+            {
+                @foreach (var historical in _periods.Items)
+                {
+                    <a class="cycle-history-row" href="@EditUrl(historical.Id)">
+                        <strong>@CycleLabels.Date(historical.StartDate)</strong>
+                        <span>@(historical.EndDate is { } historyEnd ? $"Til {CycleLabels.Date(historyEnd)}" : historical.ExpectedEndDate is { } expectedEnd ? $"Forventet til {CycleLabels.Date(expectedEnd)}" : "Slutdato ikke angivet")</span>
+                        @if (historical.IsAutomaticallyEnded) { <span>Automatisk afsluttet</span> }
+                        <span class="cycle-text-link">Rediger ›</span>
+                    </a>
+                }
+                @if (_periods.Page > 1 || _periods.HasMore)
+                {
+                    <div class="cycle-pagination">
+                        <button type="button" class="secondary" disabled="@(_periods.Page == 1 || _historyBusy || _refreshing)" @onclick="() => LoadHistoryAsync(_periods.Page - 1)">Forrige</button>
+                        <span>Side @_periods.Page</span>
+                        <button type="button" class="secondary" disabled="@(!_periods.HasMore || _historyBusy || _refreshing)" @onclick="() => LoadHistoryAsync(_periods.Page + 1)">Næste</button>
+                    </div>
+                }
+            }
+        </section>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private DateOnly _date, _weekAnchor;
+    private bool _calendarBusy;
+    private string? _calendarError;
+    private int _calendarVersion;
+    private CycleOverviewItem? _overview;
+    private CyclePeriodPage? _periods;
+    private IReadOnlyList<CycleCalendarItem> _calendar = [];
+    private CycleStatisticsItem? _statistics;
+    private CycleSymptomOutlookItem? _symptomOutlook;
+    private string? _symptomOutlookError;
+    private string? _statisticsError;
+    private bool _periodSaved;
+    private string? _periodMessage;
+    private CycleSymptomOption _symptoms;
+    private HashSet<CycleMoodOption> _moods = [];
+    private CycleBleedingOption? _bleeding;
+    private string _note = "";
+    private bool _loading, _busy, _dirty, _saved, _disposed, _historyBusy;
+    private bool _refreshing, _conflict;
+    private string? _refreshError, _dayMessage;
+    private int _version;
+    private string? _error;
+    private string? _lastError;
+    private ElementReference _errorElement;
+    private UnsavedChangesGuard _guard = null!;
+    private string EditUrl(Guid id) => $"/cycle/periods/edit/{id}?date={CycleLabels.Iso(_date)}";
+    private string DayTitle => _date == _overview?.Today ? "I dag" : _date.ToString("dddd", CycleLabels.Danish);
+    private CycleCalendarItem? CalendarDay(DateOnly date) => _calendar.FirstOrDefault(d => d.Date == date);
+    private static string AverageDays(double? days) => days.HasValue ? $"{days.Value.ToString("0.#", CycleLabels.Danish)} dage" : "Ikke nok data";
+    private IEnumerable<DateOnly> VisibleWeek => Enumerable.Range(0, 7)
+        .Select(offset => _weekAnchor.DayNumber - ((int)_weekAnchor.DayOfWeek + 6) % 7 + offset)
+        .Where(day => day > 0 && day <= DateOnly.MaxValue.DayNumber).Select(DateOnly.FromDayNumber);
+
+    private string DayClass(DateOnly date)
+    {
+        string css = date == _date ? "cycle-strip-day selected" : "cycle-strip-day";
+        if (_calendar.Any(d => d.Date == date && d.Menstruation)) css += " menstruation-day";
+        if (_calendar.Any(d => d.Date == date && d.Menstruation && d.IsEstimate)) css += " estimated-period";
+        return css;
+    }
+
+    private async Task StartPeriodAsync()
+    {
+        if (_busy || _refreshing || _conflict || _calendarBusy || _overview is null || _date > _overview.Today || _overview.Period is not null) return;
+        if (_overview.TypicalCycleLength is null || _overview.TypicalPeriodLength is null || _overview.TypicalCycleLength <= _overview.TypicalPeriodLength) { OpenSettings(); return; }
+        await MutatePeriodAsync(() => Api.StartPeriodAsync(new(_date, _overview.Revision, _overview.Period?.Id)), "Menstruation startet.");
+    }
+
+    private async Task StopPeriodAsync()
+    {
+        if (_busy || _refreshing || _conflict || _calendarBusy || _overview?.StoppablePeriod is not { } period || _date > _overview.Today) return;
+        await MutatePeriodAsync(() => Api.StopPeriodAsync(period.Id, new(_date, _overview.Revision)), "Menstruation afsluttet.");
+    }
+
+    private async Task MutatePeriodAsync(Func<Task<CycleSaveResult>> mutation, string message)
+    {
+        int version = _version; _busy = true; _error = null;
+        try
+        {
+            var saved = await mutation();
+            var overview = await Api.GetAsync(_date);
+            var periods = await Api.GetPeriodsAsync();
+            var calendar = await Api.GetCalendarAsync(VisibleWeek.First(), VisibleWeek.Last());
+            if (_disposed || version != _version) return;
+            _overview = overview with { Revision = saved.Revision };
+            _periods = periods; _calendar = calendar; _periodSaved = true; _periodMessage = message;
+            await LoadStatisticsAsync(version);
+            await LoadSymptomOutlookAsync(version);
+        }
+        catch (ApiRequestException e) { if (!_disposed && version == _version) { _error = e.Message; _conflict |= e.StatusCode == HttpStatusCode.Conflict; } }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Registreringen kunne ikke opdateres. Åbn siden igen for at kontrollere den."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+
+    private void SelectDate(DateOnly date)
+    {
+        if (_busy || _loading || _refreshing || _calendarBusy || date == _date) return;
+        Navigation.NavigateTo($"/cycle?date={CycleLabels.Iso(date)}");
+    }
+    private async Task ChangeWeekAsync(int weeks)
+    {
+        if (_busy || _loading || _refreshing || _calendarBusy) return;
+        _weekAnchor = DateOnly.FromDayNumber(Math.Clamp(_weekAnchor.DayNumber + weeks * 7, 1, DateOnly.MaxValue.DayNumber));
+        int version = _version, calendarVersion = ++_calendarVersion;
+        _calendarBusy = true; _calendarError = null; _calendar = [];
+        try
+        {
+            var calendar = await Api.GetCalendarAsync(VisibleWeek.First(), VisibleWeek.Last());
+            if (!_disposed && version == _version && calendarVersion == _calendarVersion) _calendar = calendar;
+        }
+        catch (Exception) { if (!_disposed && version == _version && calendarVersion == _calendarVersion) _calendarError = "Ugekalenderen kunne ikke hentes. Prøv igen."; }
+        finally { if (!_disposed && version == _version && calendarVersion == _calendarVersion) _calendarBusy = false; }
+    }
+    private void OpenSettings() => Navigation.NavigateTo($"/cycle/settings?date={CycleLabels.Iso(_date)}");
+
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_version;
+        _date = CycleLabels.ParseDate(RequestedDate);
+        _weekAnchor = _date; _calendarVersion++; _calendarBusy = false; _calendarError = null;
+        _loading = true; _dirty = false; _saved = false; _error = null; _overview = null; _periods = null; _calendar = []; _periodSaved = false;
+        _statistics = null; _statisticsError = null;
+        _symptomOutlook = null; _symptomOutlookError = null;
+        _refreshing = false; _conflict = false; _refreshError = null; _dayMessage = null;
+        try
+        {
+            await ReadAndApplyAsync(version, preserveChanges: false);
+        }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Cyklus kunne ikke indlæses. Gå tilbage, og prøv igen."; }
+        finally { if (!_disposed && version == _version) _loading = false; }
+    }
+
+    private async Task ReadAndApplyAsync(int version, bool preserveChanges, bool followToday = false)
+    {
+        var overview = await Api.GetAsync(_date);
+        var periods = await Api.GetPeriodsAsync(_periods?.Page ?? 1);
+        var calendar = await Api.GetCalendarAsync(VisibleWeek.First(), VisibleWeek.Last());
+        if (_disposed || version != _version) return;
+        if (followToday && _overview is { } previous &&
+            CycleRefreshPolicy.FollowToday(_date, previous.Today, overview.Today, _dirty || _conflict))
+        {
+            Navigation.NavigateTo($"/cycle?date={CycleLabels.Iso(overview.Today)}", replace: true);
+            return;
+        }
+        bool keepDraft = preserveChanges && (_dirty || _conflict);
+        int revision = _overview?.Revision ?? overview.Revision;
+        if (keepDraft && revision != overview.Revision)
+        { _conflict = true; _error = "Der er nye cyklusoplysninger på serveren. Dine ugemte rettelser er bevaret."; }
+        if (_dirty && _overview?.Today != overview.Today && _date < overview.Today)
+            _dayMessage = $"Det er blevet en ny dag. Dine ugemte valg gælder stadig {CycleLabels.Date(_date)}.";
+        _overview = overview with { Revision = keepDraft ? revision : overview.Revision };
+        _periods = periods; _calendar = calendar; _calendarError = null;
+        if (!keepDraft)
+        {
+            _symptoms = overview.Symptoms;
+            _moods = (overview.Moods ?? (overview.Mood.HasValue ? [overview.Mood.Value] : Array.Empty<CycleMoodOption>())).ToHashSet();
+            _bleeding = overview.Bleeding; _note = overview.Note ?? "";
+            _dirty = false; _conflict = false; _error = null; _saved = false; _dayMessage = null;
+        }
+        _refreshError = null;
+        await LoadStatisticsAsync(version);
+        await LoadSymptomOutlookAsync(version);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing || _calendarBusy || _historyBusy) return;
+        int version = _version; _refreshing = true; StateHasChanged();
+        try { await ReadAndApplyAsync(version, preserveChanges: true, followToday: true); }
+        catch (Exception) { if (!_disposed && version == _version) _refreshError = "Cyklus kunne ikke opdateres. Dine ugemte valg er bevaret. Prøv at åbne siden igen, når der er forbindelse."; }
+        finally { if (!_disposed && version == _version) { _refreshing = false; StateHasChanged(); } }
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing || _calendarBusy || _historyBusy) return;
+        int version = _version; _busy = true;
+        try { await ReadAndApplyAsync(version, preserveChanges: false); }
+        catch (Exception) { if (!_disposed && version == _version) _error = "De nyeste oplysninger kunne ikke hentes. Dine rettelser er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _lastError == _error) return;
+        _lastError = _error;
+        if (_error is not null) await _errorElement.FocusAsync();
+    }
+    private void MarkDirty() { if (!_busy) { _dirty = true; _saved = false; } }
+    private void ToggleSymptom(CycleSymptomOption symptom, ChangeEventArgs e)
+    {
+        if (_busy) return;
+        _symptoms = e.Value is true ? _symptoms | symptom : _symptoms & ~symptom;
+        MarkDirty();
+    }
+    private void ToggleMood(CycleMoodOption mood, ChangeEventArgs e)
+    {
+        if (_busy) return;
+        if (e.Value is true) _moods.Add(mood);
+        else _moods.Remove(mood);
+        MarkDirty();
+    }
+    private void SetBleeding(CycleBleedingOption? bleeding) { if (!_busy) { _bleeding = bleeding; MarkDirty(); } }
+    private void ClearDay() { if (!_busy) { _symptoms = CycleSymptomOption.None; _moods.Clear(); _bleeding = null; _note = ""; MarkDirty(); } }
+    private async Task SaveDayAsync()
+    {
+        if (_busy || _refreshing || _conflict || _overview is null) return;
+        _busy = true; _error = null; int version = _version;
+        try
+        {
+            var result = await Api.SaveDayAsync(_date, new(_symptoms, null, _overview.Revision, _moods.OrderBy(m => m).ToArray(), _bleeding, _note));
+            if (_disposed || version != _version) return;
+            _overview = _overview with { Revision = result.Revision, Symptoms = _symptoms, Mood = null, Moods = _moods.ToArray(), Bleeding = _bleeding, Note = _note };
+            _dirty = false; _saved = true;
+        }
+        catch (ApiRequestException e) { if (!_disposed && version == _version) { _error = e.Message; _conflict |= e.StatusCode == HttpStatusCode.Conflict; } }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Begivenhederne kunne ikke gemmes. Dine valg er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+    private async Task LoadHistoryAsync(int page)
+    {
+        if (_refreshing || _busy || _historyBusy || page is < 1 or > 1000) return;
+        int version = _version; _historyBusy = true;
+        try { var result = await Api.GetPeriodsAsync(page); if (!_disposed && version == _version) _periods = result; }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Historikken kunne ikke indlæses."; }
+        finally { _historyBusy = false; }
+    }
+    private async Task LoadStatisticsAsync(int version)
+    {
+        try { var stats = await Api.GetStatisticsAsync(); if (!_disposed && version == _version) { _statistics = stats; _statisticsError = null; } }
+        catch (Exception) { if (!_disposed && version == _version) _statisticsError = "Statistikken kunne ikke hentes. Åbn siden igen for at prøve igen."; }
+    }
+    private async Task LoadSymptomOutlookAsync(int version)
+    {
+        if (_disposed || version != _version || _date != _overview?.Today) return;
+        _symptomOutlook = null; _symptomOutlookError = null;
+        try { var outlook = await Api.GetSymptomOutlookAsync(); if (!_disposed && version == _version) _symptomOutlook = outlook; }
+        catch (Exception) { if (!_disposed && version == _version) _symptomOutlookError = "Symptommønstre kunne ikke hentes. Prøv at åbne siden igen."; }
+    }
+    public void Dispose() { _disposed = true; ++_version; }
+}

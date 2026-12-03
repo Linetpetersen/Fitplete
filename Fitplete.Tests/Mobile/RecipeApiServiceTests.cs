@@ -11,6 +11,25 @@ namespace Fitplete.Tests.Mobile;
 public sealed class RecipeApiServiceTests
 {
     [Test]
+    public async Task UpdateComplete_Conflict_IsReportedWithoutRetryingStaleRequest()
+    {
+        int requests = 0;
+        using var harness = new Harness(_ =>
+        {
+            requests++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Conflict)
+            {
+                Content = JsonContent.Create(new { detail = "Opskriften er ændret et andet sted." })
+            });
+        });
+        await harness.Account.LoginAsync(new LoginRequest());
+        var error = await Assert.ThrowsAsync<ApiRequestException>(() => harness.Recipes.UpdateCompleteAsync(
+            Guid.NewGuid(), new("Opskrift", 1, [new(Guid.NewGuid(), 100m)], 1)));
+        Assert.That(error!.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        Assert.That(requests, Is.EqualTo(1));
+    }
+
+    [Test]
     public async Task UpdateComplete_SendsFullRecipeInOnePutRequest()
     {
         Guid id = Guid.NewGuid();
@@ -20,13 +39,14 @@ public sealed class RecipeApiServiceTests
             Assert.That(request.Method, Is.EqualTo(HttpMethod.Put));
             Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo($"/api/recipes/{id}"));
             using JsonDocument body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            Assert.That(body.RootElement.GetProperty("revision").GetInt32(), Is.EqualTo(7));
             Assert.That(body.RootElement.GetProperty("portions").GetInt32(), Is.EqualTo(3));
             Assert.That(body.RootElement.GetProperty("ingredients")[0].GetProperty("grams").GetDecimal(), Is.EqualTo(125.5m));
             return Json(new RecipeItem { Id = id, Portions = 3 });
         });
         await harness.Account.LoginAsync(new LoginRequest());
         RecipeItem result = await harness.Recipes.UpdateCompleteAsync(id,
-            new CompleteRecipeRequest("Rice", 3, [new CompleteRecipeIngredientRequest(foodId, 125.5m)]));
+            new CompleteRecipeRequest("Rice", 3, [new CompleteRecipeIngredientRequest(foodId, 125.5m)], 7));
         Assert.That(result.Portions, Is.EqualTo(3));
     }
 
@@ -38,10 +58,11 @@ public sealed class RecipeApiServiceTests
         {
             Assert.That(request.Method, Is.EqualTo(HttpMethod.Delete));
             Assert.That(request.RequestUri!.AbsolutePath, Is.EqualTo($"/api/recipes/{id}"));
+            Assert.That(request.RequestUri.Query, Is.EqualTo("?revision=7"));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NoContent));
         });
         await harness.Account.LoginAsync(new LoginRequest());
-        await harness.Recipes.DeleteAsync(id);
+        await harness.Recipes.DeleteAsync(id, 7);
     }
 
     [Test]

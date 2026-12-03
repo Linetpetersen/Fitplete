@@ -37,7 +37,7 @@
         @if (!string.IsNullOrWhiteSpace(_error))
         {
             <div class="training-details-error" role="alert">@_error
-                @if (_conflicted) { <button type="button" @onclick="LoadAsync">Genindlæs fra server</button> }
+                @if (_conflicted) { <CycleReload HasChanges="_dirty" IsBusy="@(_busy || _loading)" Reload="LoadAsync" ButtonText="Genindlæs fra server" /> }
                 @if (_pendingNavigation is not null) { <button type="button" @onclick="LeaveWithoutSaving">Forlad uden at gemme</button> }
             </div>
         }
@@ -242,6 +242,7 @@
     private int? _durationSeconds;
     private bool _loading = true;
     private bool _ready;
+    private Guid? _displayedSessionId;
     private bool _editing;
     private bool _busy;
     private bool _confirmDelete;
@@ -275,10 +276,9 @@
         if (_disposed) return;
         int version = ++_version;
         Guid id = SessionId;
-        ClosePicker();
+        bool retainDraft = _ready && _displayedSessionId == id;
         _loading = true;
-        _ready = false;
-        _error = null;
+        if (!retainDraft) { _ready = false; _error = null; }
         try
         {
             WorkoutSessionItem item = await Sessions.GetAsync(id);
@@ -290,11 +290,7 @@
                 return;
             }
 
-            _revision = item.Revision;
-            _volumeKg = item.TotalVolumeKg;
-            _completedSets = item.CompletedSetCount;
-            _durationSeconds = item.DurationSeconds;
-            _form = new WorkoutSessionForm
+            var form = new WorkoutSessionForm
             {
                 Title = item.Title,
                 Notes = item.Notes,
@@ -319,6 +315,13 @@
                             }).ToList()
                     }).ToList()
             };
+            _form = form;
+            _revision = item.Revision;
+            _volumeKg = item.TotalVolumeKg;
+            _completedSets = item.CompletedSetCount;
+            _durationSeconds = item.DurationSeconds;
+            ClosePicker();
+            _displayedSessionId = id; _error = null;
             _editing = false;
             _dirty = false;
             _conflicted = false;
@@ -339,7 +342,8 @@
         }
         catch (Exception)
         {
-            if (!_disposed && version == _version) _error = "Træningen kunne ikke hentes.";
+            if (!_disposed && version == _version)
+            { _ready = retainDraft; _error = retainDraft ? "Træningen kunne ikke hentes. Dine rettelser er stadig her; prøv igen." : "Træningen kunne ikke hentes."; }
         }
         finally
         {

@@ -11,6 +11,7 @@
 @inject NavigationManager Navigation
 
 <PageTitle>@(IsEdit ? "Rediger øvelse" : "Opret øvelse") – Fitplete</PageTitle>
+<UnsavedChangesGuard @key="_loadVersion" @ref="_navigationGuard" HasChanges="_dirty" IsSaving="_saving" />
 
 <main class="training-exercise-form">
     <h1>@(IsEdit ? "Rediger øvelse" : "Opret øvelse")</h1>
@@ -30,7 +31,7 @@
         <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="training-exercise-form">
             <DataAnnotationsValidator />
             <ValidationSummary />
-            <fieldset disabled="@_saving">
+            <fieldset disabled="@_saving" @oninput="MarkDirty" @onchange="MarkDirty">
                 <label for="exercise-name">Øvelsens navn *</label>
                 <InputText id="exercise-name" class="form-control" @bind-Value="_form.Name" placeholder="Fx Cable Lateral Raise" />
 
@@ -93,6 +94,8 @@
     private bool _ready = true;
     private bool _saving;
     private bool _confirmDelete;
+    private bool _dirty;
+    private UnsavedChangesGuard _navigationGuard = null!;
     private string? _error;
 
     private bool IsEdit
@@ -107,6 +110,7 @@
     protected override async Task OnParametersSetAsync()
     {
         int version = ++_loadVersion;
+        _dirty = false;
         _date = DateOnly.TryParseExact(RequestedDate, "yyyy-MM-dd", CultureInfo.InvariantCulture,
             DateTimeStyles.None, out DateOnly date) && date != default
                 ? date : DateOnly.FromDateTime(DateTime.Today);
@@ -174,7 +178,8 @@
                 await ExerciseApi.CreateAsync(_form);
             }
 
-            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+            if (!_disposed && version == _loadVersion)
+            { _dirty = false; _saving = false; _navigationGuard.NavigateAfterSave(destination); }
         }
         catch (Exception)
         {
@@ -202,7 +207,8 @@
         try
         {
             await ExerciseApi.DeleteAsync(ExerciseId!.Value);
-            if (!_disposed && version == _loadVersion) Navigation.NavigateTo(destination);
+            if (!_disposed && version == _loadVersion)
+            { _dirty = false; _saving = false; _navigationGuard.NavigateAfterSave(destination); }
         }
         catch (Exception)
         {
@@ -214,6 +220,7 @@
             _saving = false;
         }
     }
+    private void MarkDirty() { if (_ready && !_saving && !_disposed) _dirty = true; }
     public void Dispose()
     {
         _disposed = true;

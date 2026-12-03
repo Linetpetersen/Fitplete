@@ -251,6 +251,11 @@
                 return $"/{query}";
             }
 
+            if (CurrentPath.StartsWith("/cycle/", StringComparison.OrdinalIgnoreCase))
+            {
+                return $"/cycle{query}";
+            }
+
             if (CurrentPath == "/foods" || CurrentPath == "/foods/create" || CurrentPath == "/recipes")
             {
                 string separator = date is null ? "?" : "&";

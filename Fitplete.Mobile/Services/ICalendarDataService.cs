@@ -8,4 +8,8 @@ public interface ICalendarDataService
         DateOnly from,
         DateOnly to,
         CancellationToken cancellationToken = default);
+
+    async Task<CalendarLoadResult> GetLoadResultAsync(DateOnly from, DateOnly to,
+        CancellationToken cancellationToken = default) =>
+        new(await GetEntriesAsync(from, to, cancellationToken), []);
 }

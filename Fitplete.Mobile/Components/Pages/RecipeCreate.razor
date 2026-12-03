@@ -15,6 +15,8 @@
 
 <PageTitle>@(IsEditing ? "Rediger opskrift" : "Opret opskrift") – Fitplete</PageTitle>
 
+<UnsavedChangesGuard @key="_loadVersion" @ref="_navigationGuard" HasChanges="_hasChanges" IsSaving="_busy" />
+
 <main class="recipe-create-page">
     <h1>@(IsEditing ? "Rediger opskrift" : "Opret opskrift")</h1>
     <p class="recipe-create-intro">Navngiv opskriften, vælg ingredienser og angiv antal portioner.</p>
@@ -31,7 +33,7 @@
     else if (_ready)
     {
         <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="recipe-create">
-            <fieldset disabled="@_busy">
+            <fieldset disabled="@_busy" @oninput="MarkChanged" @onchange="MarkChanged">
                 <DataAnnotationsValidator />
                 <ValidationSummary />
 
@@ -83,7 +85,7 @@
                     <h2>Tilføj ingrediens</h2>
                     <p class="recipe-create-muted">Søg efter navn eller mærke med mindst 2 tegn.</p>
 
-                    <div class="recipe-create-search">
+                    <div class="recipe-create-search" @oninput:stopPropagation @onchange:stopPropagation>
                         <input type="search" class="form-control" placeholder="Søg navn eller mærke (mindst 2 tegn)"
                                aria-label="Søg efter ingrediens" @bind="_foodSearch" @bind:event="oninput" />
                         <button type="button" class="btn btn-outline-primary" disabled="@(_busy || _searching)" @onclick="SearchFoodsAsync">Søg</button>
@@ -202,6 +204,9 @@
     private Guid? _savedRecipeId;
     private bool _loading;
     private bool _busy;
+    private bool _hasChanges;
+    private UnsavedChangesGuard _navigationGuard = null!;
+    private int _revision;
     private bool _searching;
     private bool _searchDone;
 
@@ -250,6 +255,8 @@
         _activeRouteId = RecipeId;
         int version = ++_loadVersion;
         _ready = false;
+        _hasChanges = false;
+        _revision = 0;
         _loading = RecipeId.HasValue;
         _error = null;
         _savedRecipeId = null;
@@ -277,6 +284,7 @@
             }
 
             _savedRecipeId = recipe.Id;
+            _revision = recipe.Revision;
             _form = new RecipeForm { Name = recipe.Name, Portions = recipe.Portions };
             foreach (RecipeIngredientItem ingredient in recipe.Ingredients)
             {
@@ -383,6 +391,7 @@
             return;
         }
 
+        MarkChanged();
         _ingredients.Add(new IngredientDraft
         {
             FoodId = food.Id,
@@ -409,12 +418,17 @@
     private void RemoveDraft(Guid foodId)
     {
         if (_busy) return;
-        _ingredients.RemoveAll(x => x.FoodId == foodId);
+        if (_ingredients.RemoveAll(x => x.FoodId == foodId) > 0) MarkChanged();
+    }
+
+    private void MarkChanged()
+    {
+        if (_ready && !_busy && !_disposed) _hasChanges = true;
     }
 
     private async Task SaveAsync()
     {
-        if (_busy || !_ready)
+        if (_busy || !_ready || _disposed)
         {
             return;
         }
@@ -431,6 +445,8 @@
             return;
         }
 
+        int version = _loadVersion;
+        string destination = ReturnDestination;
         _busy = true;
         _error = null;
 
@@ -440,14 +456,23 @@
                 _form.Name,
                 _form.Portions,
                 _ingredients.Select(ingredient => new CompleteRecipeIngredientRequest(
-                    ingredient.FoodId, ingredient.Grams)).ToList());
+                    ingredient.FoodId, ingredient.Grams)).ToList(),
+                IsEditing ? _revision : null);
 
             RecipeItem saved = _savedRecipeId.HasValue
                 ? await RecipeApi.UpdateCompleteAsync(_savedRecipeId.Value, request)
                 : await RecipeApi.CreateCompleteAsync(request);
 
+            if (_disposed || version != _loadVersion) return;
             _savedRecipeId = saved.Id;
-            Navigation.NavigateTo(ReturnDestination);
+            _revision = saved.Revision;
+            _hasChanges = false;
+            _busy = false;
+            _navigationGuard.NavigateAfterSave(destination);
+        }
+        catch (ApiRequestException exception) when (exception.StatusCode == HttpStatusCode.Conflict)
+        {
+            _error = "Opskriften er ændret et andet sted. Dine rettelser er stadig her, men blev ikke gemt. Åbn den nyeste version, før du prøver igen.";
         }
         catch (ApiRequestException exception)
         {
@@ -475,7 +500,7 @@
     {
         if (exception.StatusCode == HttpStatusCode.Unauthorized)
         {
-            Navigation.NavigateTo("/login");
+            _error = "Dit login er udløbet. Dine ændringer er ikke gemt. Log ind igen for at fortsætte.";
             return;
         }
 

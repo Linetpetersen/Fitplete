@@ -14,6 +14,26 @@ public sealed class AccountApiServiceTests
     private static readonly Guid UserId = Guid.Parse("7e336e8a-f01b-43ee-8550-f4f1ef80f901");
 
     [Test]
+    public async Task LockedLogin_PreservesServerWaitTime_WithoutCreatingASession()
+    {
+        var storage = new MemoryStorage();
+        using var http = Client(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            { Content = JsonContent.Create(new ApiProblem { Detail = "Login er midlertidigt låst." }) };
+            response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromMinutes(15));
+            return Task.FromResult(response);
+        });
+        var service = new AccountApiService(http, storage, TimeProvider.System);
+        var error = await Assert.ThrowsAsync<ApiRequestException>(() => service.LoginAsync(new LoginRequest()));
+        Assert.That(error!.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+        Assert.That(error.RetryAfter, Is.EqualTo(TimeSpan.FromMinutes(15)));
+        Assert.That(error.Message, Is.EqualTo("Login er midlertidigt låst."));
+        Assert.That(service.CurrentUser, Is.Null);
+        Assert.That(storage.Values, Is.Empty);
+    }
+
+    [Test]
     public async Task Login_StoresOnlyRefreshToken_AndAuthenticatesUser()
     {
         var storage = new MemoryStorage();

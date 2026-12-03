@@ -1,0 +1,102 @@
+@implements IAsyncDisposable
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<NavigationLock ConfirmExternalNavigation="@(HasChanges || IsSaving)" OnBeforeInternalNavigation="BeforeNavigationAsync" />
+
+@if (_target is not null)
+{
+    <dialog class="unsaved-dialog" aria-labelledby="unsaved-title" aria-describedby="unsaved-description" @ref="_dialog">
+        <h2 id="unsaved-title">Ugemte ændringer</h2>
+        <p id="unsaved-description">Dine ændringer er ikke gemt. Vil du forlade siden uden at gemme?</p>
+        <div class="unsaved-actions">
+            <button type="button" class="stay-button" @onclick="Stay">Bliv på siden</button>
+            <button type="button" @onclick="Leave">Forlad uden at gemme</button>
+        </div>
+    </dialog>
+}
+else if (_waitingForSave && IsSaving)
+{
+    <p class="save-message" role="status">Vent, mens dine ændringer bliver gemt.</p>
+}
+
+@code {
+    [Parameter] public bool HasChanges { get; set; }
+    [Parameter] public bool IsSaving { get; set; }
+
+    private string? _target;
+    private string? _allowedTarget;
+    private bool _openDialog;
+    private bool _waitingForSave;
+    private bool _disposed;
+    private ElementReference _dialog;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<UnsavedChangesGuard>? _reference;
+
+    private Task BeforeNavigationAsync(LocationChangingContext context)
+    {
+        if (_allowedTarget == Navigation.ToAbsoluteUri(context.TargetLocation).AbsoluteUri)
+        {
+            return Task.CompletedTask;
+        }
+        if (!HasChanges && !IsSaving) return Task.CompletedTask;
+        context.PreventNavigation();
+        if (IsSaving)
+        {
+            _waitingForSave = true;
+        }
+        else
+        {
+            _target = context.TargetLocation;
+            _openDialog = true;
+        }
+        return InvokeAsync(StateHasChanged);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_openDialog || _disposed) return;
+        _openDialog = false;
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/unsaved-changes.js");
+        if (_disposed) return;
+        _reference ??= DotNetObjectReference.Create(this);
+        await _module.InvokeVoidAsync("open", _dialog, _reference);
+    }
+
+    [JSInvokable]
+    public void Stay()
+    {
+        _target = null;
+        _openDialog = false;
+        StateHasChanged();
+    }
+
+    private void Leave()
+    {
+        if (_target is null || IsSaving) return;
+        string target = _target;
+        NavigateConfirmed(target);
+    }
+
+    public void NavigateAfterSave(string target) => NavigateConfirmed(target);
+
+    private void NavigateConfirmed(string target)
+    {
+        _target = null;
+        _openDialog = false;
+        _waitingForSave = false;
+        _allowedTarget = Navigation.ToAbsoluteUri(target).AbsoluteUri;
+        Navigation.NavigateTo(target);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true;
+        _reference?.Dispose();
+        if (_module is not null)
+        {
+            try { await _module.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

@@ -15,15 +15,23 @@
     @if (!string.IsNullOrWhiteSpace(_error))
     {
         <p class="calendar-error" role="alert">@_error</p>
+        <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+    }
+    @if (_visibleFailedAreas.Count > 0)
+    {
+        <div class="calendar-error" role="alert">
+            Kalenderen kunne ikke hente: @string.Join(", ", _visibleFailedAreas.Select(AreaName)).
+            <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+        </div>
     }
 
     @if (_showMonthView)
     {
         <section class="calendar-surface month-surface" aria-label="Månedsoversigt">
             <div class="month-toolbar">
-                <button type="button" class="month-navigation" aria-label="Forrige måned" @onclick="() => ChangeMonthAsync(-1)">‹</button>
+                <button type="button" class="month-navigation" aria-label="Forrige måned" disabled="@_calendarLoading" @onclick="() => ChangeMonthAsync(-1)">‹</button>
                 <h1>@FormatMonth(_visibleMonth)</h1>
-                <button type="button" class="month-navigation" aria-label="Næste måned" @onclick="() => ChangeMonthAsync(1)">›</button>
+                <button type="button" class="month-navigation" aria-label="Næste måned" disabled="@_calendarLoading" @onclick="() => ChangeMonthAsync(1)">›</button>
             </div>
 
             <div class="weekday-headings">
@@ -42,7 +50,9 @@
                                 aria-label="@FormatFullDate(day.Value)"
                                 aria-pressed="@(day.Value == _selectedDate ? "true" : "false")"
                                 aria-current="@(day.Value == Today ? "date" : null)"
-                                @onclick="() => SelectDateAsync(day.Value)">
+                                disabled="@_calendarLoading" @onclick="() => SelectDateAsync(day.Value)">
+                            @if (CycleDayFor(day.Value)?.CycleDay is int cycleDay)
+                            { <span class="calendar-cycle-day" title="@(CycleDayFor(day.Value)!.IsCycleDayEstimated ? "Forventet cyklusdag" : "Cyklusdag fra registreret start")">Cyklus @cycleDay</span> }
                             <span class="month-day-number">@day.Value.Day</span>
                             <span class="entry-dots" aria-hidden="true">
                                 @if (HasEntry(day.Value, CalendarArea.Nutrition))
@@ -53,7 +63,7 @@
                                 {
                                     <span class="entry-dot dot-training"></span>
                                 }
-                                @if (HasEntry(day.Value, CalendarArea.Cycle))
+                                @if (HasActualCycle(day.Value))
                                 {
                                     <span class="entry-dot dot-cycle"></span>
                                 }
@@ -72,10 +82,13 @@
             </div>
 
             <div class="month-legend">
-                <span><i class="entry-dot dot-nutrition"></i> Madplan</span>
-                <span><i class="entry-dot dot-training"></i> Træning</span>
-                <span><i class="entry-dot dot-cycle"></i> Cyklus</span>
-                <span><i class="entry-dot dot-habits"></i> Habits</span>
+                <div class="month-legend-modules">
+                    <span><i class="entry-dot dot-nutrition"></i> Madplan</span>
+                    <span><i class="entry-dot dot-training"></i> Træning</span>
+                    <span><i class="entry-dot dot-cycle"></i> Cyklus</span>
+                    <span><i class="entry-dot dot-habits"></i> Habits</span>
+                </div>
+                <span><i class="forecast-legend-swatch"></i> Forventet menstruation</span>
             </div>
         </section>
 
@@ -90,9 +103,9 @@
 
         <section class="calendar-surface week-surface" aria-label="Ugekalender">
             <div class="week-toolbar">
-                <button type="button" class="week-navigation" aria-label="Forrige uge" @onclick="() => ShiftWeekAsync(-1)">‹</button>
-                <span>Uge @GetWeekNumber(_selectedDate)</span>
-                <button type="button" class="week-navigation" aria-label="Næste uge" @onclick="() => ShiftWeekAsync(1)">›</button>
+                <button type="button" class="week-navigation" aria-label="Forrige uge" disabled="@_calendarLoading" @onclick="() => ShiftWeekAsync(-1)">‹</button>
+                <span>Uge @GetWeekNumber(_visibleWeekAnchor)</span>
+                <button type="button" class="week-navigation" aria-label="Næste uge" disabled="@_calendarLoading" @onclick="() => ShiftWeekAsync(1)">›</button>
             </div>
 
             <div class="week-days">
@@ -101,13 +114,15 @@
                     <button type="button" class="@WeekDayClass(day)"
                             aria-label="@FormatFullDate(day)" aria-pressed="@(day == _selectedDate ? "true" : "false")"
                             aria-current="@(day == Today ? "date" : null)"
-                            @onclick="() => SelectDateAsync(day)">
+                            disabled="@_calendarLoading" @onclick="() => SelectDateAsync(day)">
                         <span class="week-day-label">@FormatWeekday(day)</span>
+                        @if (CycleDayFor(day)?.CycleDay is int cycleDay)
+                        { <span class="calendar-cycle-day" title="@(CycleDayFor(day)!.IsCycleDayEstimated ? "Forventet cyklusdag" : "Cyklusdag fra registreret start")">Cyklus @cycleDay</span> }
                         <span class="week-day-number">@day.Day</span>
                         <span class="week-entry-dots" aria-hidden="true">
                             @if (HasAnyEntry(day))
                             {
-                                <span class="entry-dot dot-any"></span>
+                                <span class="@WeekDotClass(day)"></span>
                             }
                         </span>
                     </button>
@@ -136,7 +151,16 @@
             @{
                 IReadOnlyList<CalendarEntry> nutritionEntries = EntriesForDay(CalendarArea.Nutrition);
             }
-            @if (nutritionEntries.Count == 0)
+            @if (_selectedLoading)
+            {
+                <p class="empty-message" role="status">Henter madregistreringer ...</p>
+            }
+            else if (_selectedFailedAreas.Contains(CalendarArea.Nutrition))
+            {
+                <p class="calendar-error" role="alert">Madplan kunne ikke indlæses.</p>
+                <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+            }
+            else if (nutritionEntries.Count == 0)
             {
                 <a class="empty-message entry-preview" href="@MealsUrl" aria-label="Åbn hele madplanen for denne dag">Ingen mad registreret på denne dag endnu.</a>
             }
@@ -171,7 +195,16 @@
             @{
                 IReadOnlyList<CalendarEntry> trainingEntries = EntriesForDay(CalendarArea.Training);
             }
-            @if (trainingEntries.Count == 0)
+            @if (_selectedLoading)
+            {
+                <p class="empty-message" role="status">Henter træninger ...</p>
+            }
+            else if (_selectedFailedAreas.Contains(CalendarArea.Training))
+            {
+                <p class="calendar-error" role="alert">Træning kunne ikke indlæses.</p>
+                <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+            }
+            else if (trainingEntries.Count == 0)
             {
                 <p class="empty-message">Ingen træning registreret for denne dag endnu.</p>
             }
@@ -205,7 +238,16 @@
             @{
                 IReadOnlyList<CalendarEntry> cycleEntries = EntriesForDay(CalendarArea.Cycle);
             }
-            @if (cycleEntries.Count == 0)
+            @if (_selectedLoading)
+            {
+                <p class="empty-message" role="status">Henter cyklusregistreringer ...</p>
+            }
+            else if (_selectedFailedAreas.Contains(CalendarArea.Cycle))
+            {
+                <p class="calendar-error" role="alert">Cyklus kunne ikke indlæses.</p>
+                <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+            }
+            else if (cycleEntries.Count == 0)
             {
                 <p class="empty-message">Ingen cyklusregistreringer for denne dag endnu.</p>
             }
@@ -250,7 +292,16 @@
             @{
                 IReadOnlyList<CalendarEntry> habitsEntries = EntriesForDay(CalendarArea.Habits);
             }
-            @if (habitsEntries.Count == 0)
+            @if (_selectedLoading)
+            {
+                <p class="empty-message" role="status">Henter vaner ...</p>
+            }
+            else if (_selectedFailedAreas.Contains(CalendarArea.Habits))
+            {
+                <p class="calendar-error" role="alert">Habits kunne ikke indlæses.</p>
+                <button type="button" class="card-link" disabled="@_calendarLoading" @onclick="RetryAsync">Prøv igen</button>
+            }
+            else if (habitsEntries.Count == 0)
             {
                 <p class="empty-message">Ingen vaner registreret for denne dag endnu.</p>
             }
@@ -291,8 +342,14 @@
     private static readonly string[] WeekdayNames = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
 
     private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _visibleWeekAnchor = DateOnly.FromDateTime(DateTime.Today);
     private DateOnly _visibleMonth = new(DateTime.Today.Year, DateTime.Today.Month, 1);
     private IReadOnlyList<CalendarEntry> _entries = [];
+    private IReadOnlyList<CalendarEntry> _selectedEntries = [];
+    private IReadOnlyList<CalendarArea> _visibleFailedAreas = [];
+    private IReadOnlyList<CalendarArea> _selectedFailedAreas = [];
+    private bool _selectedLoading = true;
+    private bool _calendarLoading;
     private bool _showMonthView;
     private string? _error;
     private int _loadVersion;
@@ -309,11 +366,10 @@
     {
         get
         {
-            int offset = ((int)_selectedDate.DayOfWeek + 6) % 7;
-            DateOnly monday = _selectedDate.AddDays(-offset);
+            int monday = _visibleWeekAnchor.DayNumber - ((int)_visibleWeekAnchor.DayOfWeek + 6) % 7;
 
             return Enumerable.Range(0, 7)
-                .Select(index => monday.AddDays(index))
+                .Select(index => monday + index).Where(day => day <= DateOnly.MaxValue.DayNumber).Select(DateOnly.FromDayNumber)
                 .ToList();
         }
     }
@@ -362,14 +418,19 @@
             CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date) && date != default
             ? date : Today;
         _visibleMonth = new DateOnly(_selectedDate.Year, _selectedDate.Month, 1);
+        _visibleWeekAnchor = _selectedDate; _selectedEntries = []; _entries = [];
         _showMonthView = string.Equals(RequestedView, "month", StringComparison.OrdinalIgnoreCase);
         await LoadEntriesAsync();
     }
 
-    private async Task LoadEntriesAsync()
+    private async Task LoadEntriesAsync(bool keepSelectedDay = false)
     {
         int version = ++_loadVersion;
         _error = null;
+        _calendarLoading = true;
+        _visibleFailedAreas = [];
+        bool refreshSelected = !keepSelectedDay;
+        if (refreshSelected) _selectedLoading = true;
 
         try
         {
@@ -387,10 +448,22 @@
                 to = week[^1];
             }
 
-            IReadOnlyList<CalendarEntry> entries = await CalendarData.GetEntriesAsync(from, to);
+            bool selectedInRange = _selectedDate >= from && _selectedDate <= to;
+            refreshSelected |= selectedInRange;
+            if (refreshSelected) _selectedLoading = true;
+            CalendarLoadResult result = await CalendarData.GetLoadResultAsync(from, to);
+            CalendarLoadResult selectedResult = refreshSelected && !selectedInRange
+                ? await CalendarData.GetLoadResultAsync(_selectedDate, _selectedDate)
+                : result;
             if (version == _loadVersion)
             {
-                _entries = entries;
+                _entries = result.Entries;
+                _visibleFailedAreas = result.FailedAreas;
+                if (refreshSelected)
+                {
+                    _selectedEntries = selectedResult.Entries.Where(e => e.Date == _selectedDate).ToList();
+                    _selectedFailedAreas = selectedResult.FailedAreas;
+                }
             }
         }
         catch (Exception)
@@ -399,9 +472,28 @@
             {
                 _entries = [];
                 _error = "Kalenderregistreringer kunne ikke indlæses.";
+                if (refreshSelected) _selectedFailedAreas = Enum.GetValues<CalendarArea>();
+            }
+        }
+        finally
+        {
+            if (version == _loadVersion)
+            {
+                _calendarLoading = false;
+                if (refreshSelected) _selectedLoading = false;
             }
         }
     }
+
+    private Task RetryAsync() => LoadEntriesAsync();
+
+    private static string AreaName(CalendarArea area) => area switch
+    {
+        CalendarArea.Nutrition => "Madplan",
+        CalendarArea.Training => "Træning",
+        CalendarArea.Cycle => "Cyklus",
+        _ => "Habits"
+    };
 
     private Task SelectDateAsync(DateOnly date)
     {
@@ -411,7 +503,9 @@
 
     private async Task ShiftWeekAsync(int numberOfWeeks)
     {
-        await SelectDateAsync(_selectedDate.AddDays(numberOfWeeks * 7));
+        if (_calendarLoading) return;
+        _visibleWeekAnchor = DateOnly.FromDayNumber(Math.Clamp(_visibleWeekAnchor.DayNumber + numberOfWeeks * 7, 1, DateOnly.MaxValue.DayNumber));
+        await LoadEntriesAsync(keepSelectedDay: true);
     }
 
     private async Task GoToTodayAsync()
@@ -421,8 +515,9 @@
 
     private async Task ChangeMonthAsync(int numberOfMonths)
     {
+        if (_calendarLoading) return;
         _visibleMonth = _visibleMonth.AddMonths(numberOfMonths);
-        await LoadEntriesAsync();
+        await LoadEntriesAsync(keepSelectedDay: true);
     }
 
     private Task CloseMonthViewAsync()
@@ -432,7 +527,7 @@
 
     private IReadOnlyList<CalendarEntry> EntriesForDay(CalendarArea area)
     {
-        return _entries.Where(entry => entry.Date == _selectedDate && entry.Area == area).ToList();
+        return _selectedEntries.Where(entry => entry.Area == area && !entry.IsMetadataOnly).ToList();
     }
 
     private string MealsUrl
@@ -454,13 +549,20 @@
 
     private bool HasEntry(DateOnly day, CalendarArea area)
     {
-        return _entries.Any(entry => entry.Date == day && entry.Area == area);
+        return _entries.Any(entry => entry.Date == day && entry.Area == area && !entry.IsMetadataOnly);
     }
 
     private bool HasAnyEntry(DateOnly day)
     {
-        return _entries.Any(entry => entry.Date == day);
+        return _entries.Any(entry => entry.Date == day && !entry.IsMetadataOnly && (!entry.IsEstimate || entry.HasRecordedCycleEvents));
     }
+
+    private bool HasActualCycle(DateOnly day) =>
+        _entries.Any(e => e.Date == day && e.Area == CalendarArea.Cycle && !e.IsMetadataOnly && (!e.IsEstimate || e.HasRecordedCycleEvents));
+
+    private CalendarEntry? CycleDayFor(DateOnly date) => _entries.FirstOrDefault(e => e.Date == date && e.Area == CalendarArea.Cycle && e.CycleDay.HasValue);
+
+    private static string WeekDotClass(DateOnly day) => "entry-dot dot-any";
 
     private static string FormatMonth(DateOnly date)
     {
@@ -501,6 +603,8 @@
             name += " is-today";
         }
 
+        if (_entries.Any(e => e.Date == date && e.IsMenstruationDay)) name += " has-menstruation";
+        if (_entries.Any(e => e.Date == date && e.IsMenstruationDay && e.IsEstimate)) name += " is-estimated-period";
         return name;
     }
 
@@ -518,6 +622,8 @@
             name += " is-today";
         }
 
+        if (_entries.Any(e => e.Date == date && e.IsMenstruationDay)) name += " has-menstruation";
+        if (_entries.Any(e => e.Date == date && e.IsMenstruationDay && e.IsEstimate)) name += " is-estimated-period";
         return name;
     }
 }

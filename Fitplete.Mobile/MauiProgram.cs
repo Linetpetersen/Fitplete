@@ -23,6 +23,7 @@ public static class MauiProgram
         builder.Services.AddAuthorizationCore();
         builder.Services.AddSingleton<ISecureStorage>(SecureStorage.Default);
         builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<AppActivityService>();
         builder.Services.AddSingleton<AccountApiService>();
         builder.Services.AddSingleton<FoodApiService>();
         builder.Services.AddSingleton<ExerciseApiService>();
@@ -32,6 +33,7 @@ public static class MauiProgram
         builder.Services.AddSingleton<MealApiService>();
         builder.Services.AddSingleton<MealCatalogApiService>();
         builder.Services.AddSingleton<NutritionGoalApiService>();
+        builder.Services.AddSingleton<CycleApiService>();
         builder.Services.AddSingleton<NutritionCalendarDataService>();
         builder.Services.AddSingleton<ICalendarDataService, FitpleteCalendarDataService>();
         builder.Services.AddSingleton<MobileAuthenticationStateProvider>();

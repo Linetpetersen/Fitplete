@@ -97,6 +97,7 @@ public sealed class RecipeService
     {
         ValidateCompleteRequest(request);
         Recipe recipe = await GetRequiredOwnedRecipeAsync(id, userId, cancellationToken);
+        ValidateRevision(recipe, request.Revision);
 
         HashSet<Guid> currentIds = recipe.Ingredients.Select(x => x.FoodId).ToHashSet();
         List<RecipeIngredientInput> additions = request.Ingredients
@@ -128,6 +129,7 @@ public sealed class RecipeService
             recipe.AddIngredient(food, grams);
         }
 
+        recipe.IncrementRevision();
         await _recipes.UpdateAsync(recipe, cancellationToken);
         return ToResponse(recipe);
     }
@@ -143,14 +145,16 @@ public sealed class RecipeService
         Recipe recipe = await GetRequiredOwnedRecipeAsync(id, userId, cancellationToken);
         recipe.UpdateDetails(request.Name, request.Portions);
 
+        recipe.IncrementRevision();
         await _recipes.UpdateAsync(recipe, cancellationToken);
 
         return ToResponse(recipe);
     }
 
-    public async Task DeleteAsync(Guid id, Guid userId, CancellationToken cancellationToken = default)
+    public async Task DeleteAsync(Guid id, Guid userId, int? revision = null, CancellationToken cancellationToken = default)
     {
         Recipe recipe = await GetRequiredOwnedRecipeAsync(id, userId, cancellationToken);
+        ValidateRevision(recipe, revision);
         await _recipes.DeleteAsync(recipe, cancellationToken);
     }
 
@@ -173,6 +177,7 @@ public sealed class RecipeService
 
         recipe.AddIngredient(food, request.Grams);
 
+        recipe.IncrementRevision();
         await _recipes.UpdateAsync(recipe, cancellationToken);
 
         return ToResponse(recipe);
@@ -191,6 +196,7 @@ public sealed class RecipeService
         ValidateGrams(request.Grams);
         recipe.ChangeIngredientAmount(foodId, request.Grams);
 
+        recipe.IncrementRevision();
         await _recipes.UpdateAsync(recipe, cancellationToken);
 
         return ToResponse(recipe);
@@ -205,6 +211,7 @@ public sealed class RecipeService
         Recipe recipe = await GetRequiredOwnedRecipeAsync(recipeId, userId, cancellationToken);
         recipe.RemoveIngredient(foodId);
 
+        recipe.IncrementRevision();
         await _recipes.UpdateAsync(recipe, cancellationToken);
 
         return ToResponse(recipe);
@@ -310,7 +317,15 @@ public sealed class RecipeService
             recipe.CreatedByUserId,
             ingredients,
             recipe.CalculateTotalNutrition(),
-            recipe.CalculatePerPortionNutrition());
+            recipe.CalculatePerPortionNutrition(),
+            recipe.Revision);
+    }
+
+    private static void ValidateRevision(Recipe recipe, int? revision)
+    {
+        if (!revision.HasValue || revision.Value < 1)
+            throw new ArgumentException("Opskriftens revision skal angives og være mindst 1.", nameof(revision));
+        if (recipe.Revision != revision.Value) throw new RecipeConflictException();
     }
 
     private static void ValidateGrams(decimal grams)

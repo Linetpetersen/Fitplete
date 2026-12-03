@@ -1,8 +1,10 @@
 @page "/login"
+@implements IDisposable
 @using Fitplete.Mobile.Models
 @using Fitplete.Mobile.Services
 @inject AccountApiService Account
 @inject NavigationManager Navigation
+@inject TimeProvider Time
 
 <h1>Log ind</h1>
 
@@ -17,17 +19,24 @@
 
     <div class="mb-3">
         <label class="form-label" for="model-email">E-mail</label>
-        <InputText id="model-email" autocomplete="email" class="form-control" type="email" @bind-Value="_model.Email" />
+        <InputText id="model-email" autocomplete="email" class="form-control" type="email" disabled="@_busy" @bind-Value="_model.Email" @bind-Value:after="EmailChanged" />
     </div>
     <div class="mb-3">
         <label class="form-label" for="model-password">Adgangskode</label>
-        <InputText id="model-password" autocomplete="current-password" class="form-control" type="password" @bind-Value="_model.Password" />
+        <InputText id="model-password" autocomplete="current-password" class="form-control" type="password" disabled="@(_busy || IsLocked)" @bind-Value="_model.Password" />
     </div>
 
-    <button class="btn btn-primary" type="submit" disabled="@_busy">Log ind</button>
+    <button class="btn btn-primary" type="submit" disabled="@(_busy || IsLocked)">Log ind</button>
 </EditForm>
 
-@if (!string.IsNullOrWhiteSpace(_error))
+@if (IsLocked)
+{
+    <div class="text-danger mt-3" role="status">
+        <p>Login er midlertidigt låst efter fem forkerte forsøg.</p>
+        <p aria-live="off">Du kan prøve igen om <strong>@LockRemaining</strong>.</p>
+    </div>
+}
+else if (!string.IsNullOrWhiteSpace(_error))
 {
     <p class="text-danger mt-3" role="alert">@_error</p>
 }
@@ -42,6 +51,16 @@
     private readonly LoginRequest _model = new();
     private bool _busy;
     private string? _error;
+    private readonly Dictionary<string, DateTimeOffset> _locks = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CancellationTokenSource _countdownCancellation = new();
+    private bool _countdownRunning;
+    private bool _disposed;
+    private bool IsLocked => _locks.TryGetValue(_model.Email.Trim(), out var until) && until > Time.GetUtcNow();
+    private string LockRemaining => _locks.TryGetValue(_model.Email.Trim(), out var until)
+        ? TimeSpan.FromSeconds(Math.Max(0, Math.Ceiling((until - Time.GetUtcNow()).TotalSeconds))).ToString(@"mm\:ss")
+        : "00:00";
+
+    private void EmailChanged() => _error = null;
 
     protected override void OnInitialized()
     {
@@ -53,17 +72,25 @@
 
     private async Task LoginAsync()
     {
+        if (_busy || IsLocked || _disposed) return;
         _busy = true;
         _error = null;
+        string submittedEmail = _model.Email.Trim();
 
         try
         {
             await Account.LoginAsync(_model);
-            Navigation.NavigateTo("/");
+            if (!_disposed) Navigation.NavigateTo("/");
         }
         catch (ApiRequestException exception)
         {
-            _error = exception.Message;
+            if (_disposed) return;
+            if (exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests && exception.RetryAfter is { } delay && delay > TimeSpan.Zero)
+            {
+                _locks[submittedEmail] = Time.GetUtcNow().Add(delay);
+                if (!_countdownRunning) _ = UpdateCountdownAsync();
+            }
+            else _error = exception.Message;
         }
         catch (HttpRequestException)
         {
@@ -81,5 +108,34 @@
         {
             _busy = false;
         }
+    }
+
+    private async Task UpdateCountdownAsync()
+    {
+        _countdownRunning = true;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            bool active = true;
+            while (active && await timer.WaitForNextTickAsync(_countdownCancellation.Token))
+            {
+                await InvokeAsync(() =>
+                {
+                    if (_disposed) { active = false; return; }
+                    foreach (string email in _locks.Where(x => x.Value <= Time.GetUtcNow()).Select(x => x.Key).ToArray()) _locks.Remove(email);
+                    active = _locks.Count > 0;
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        finally { _countdownRunning = false; }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _countdownCancellation.Cancel();
+        _countdownCancellation.Dispose();
     }
 }

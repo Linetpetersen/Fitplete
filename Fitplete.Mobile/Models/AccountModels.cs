@@ -19,7 +19,9 @@ public sealed class RegisterRequest
 
     public DateOnly BirthDate { get; set; } = new(2000, 1, 1);
     public string? Gender { get; set; }
+    [ProfileMeasurement("Højde", "cm")]
     public decimal? HeightCm { get; set; }
+    [ProfileMeasurement("Vægt", "kg")]
     public decimal? WeightKg { get; set; }
 }
 
@@ -45,8 +47,20 @@ public sealed class UpdateProfileRequest
 
     public DateOnly BirthDate { get; set; }
     public string? Gender { get; set; }
+    [ProfileMeasurement("Højde", "cm")]
     public decimal? HeightCm { get; set; }
+    [ProfileMeasurement("Vægt", "kg")]
     public decimal? WeightKg { get; set; }
+}
+
+[AttributeUsage(AttributeTargets.Property)]
+public sealed class ProfileMeasurementAttribute : ValidationAttribute
+{
+    public ProfileMeasurementAttribute(string label, string unit)
+        : base($"{label} skal være mellem 0,01 og 9999,99 {unit} og må højst have to decimaler.") { }
+
+    public override bool IsValid(object? value) => value is null ||
+        value is decimal number && number is >= 0.01m and <= 9999.99m && decimal.Round(number, 2) == number;
 }
 
 public sealed class ChangePasswordRequest
@@ -92,10 +106,12 @@ public sealed class ApiProblem
 public sealed class ApiRequestException : Exception
 {
     public HttpStatusCode StatusCode { get; }
+    public TimeSpan? RetryAfter { get; }
 
-    public ApiRequestException(HttpStatusCode statusCode, string message)
+    public ApiRequestException(HttpStatusCode statusCode, string message, TimeSpan? retryAfter = null)
         : base(message)
     {
         StatusCode = statusCode;
+        RetryAfter = retryAfter;
     }
 }

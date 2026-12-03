@@ -1,0 +1,138 @@
+@page "/cycle/settings"
+@attribute [Authorize]
+@implements IDisposable
+@using Fitplete.Mobile.Models
+@using Fitplete.Mobile.Services
+@using Microsoft.AspNetCore.Authorization
+@using System.Net
+@inject CycleApiService Api
+@inject NavigationManager Navigation
+
+<PageTitle>Cyklusindstillinger – Fitplete</PageTitle>
+<UnsavedChangesGuard @key="_version" @ref="_guard" HasChanges="_dirty" IsSaving="_busy" />
+<CycleLiveRefresh ServerToday="_today" IsBusy="@(_busy || _loading || _refreshing)" Refresh="RefreshAsync" />
+<main class="cycle-page">
+    <h1>Cyklusindstillinger</h1>
+    @if (_error is not null) { <p class="cycle-error" role="alert" tabindex="-1" @ref="_errorElement">@_error</p> }
+    @if (_conflict) { <CycleReload HasChanges="_dirty" IsBusy="@(_busy || _loading || _refreshing)" Reload="ReloadAsync" /> }
+    @if (_refreshError is not null) { <p class="cycle-muted" role="status">@_refreshError</p> }
+    @if (_loading) { <p role="status">Henter indstillinger ...</p> }
+    else if (_ready)
+    {
+        <section class="cycle-card">
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" FormName="cycle-settings">
+                <DataAnnotationsValidator /><ValidationSummary />
+                <fieldset disabled="@_busy" @oninput="MarkDirty" @onchange="MarkDirty">
+                    <label for="cycle-length">Cykluslængde i dage</label>
+                    <InputNumber id="cycle-length" @bind-Value="_form.TypicalCycleLength" min="1" max="365" step="1" placeholder="Fx 28" aria-describedby="cycle-length-help" aria-required="true" />
+                    <p id="cycle-length-help" class="cycle-muted">Antal dage fra første menstruationsdag til næste menstruationsstart. Skal udfyldes sammen med menstruationslængden.</p>
+                    <label for="period-length">Menstruationslængde i dage</label>
+                    <InputNumber id="period-length" @bind-Value="_form.TypicalPeriodLength" min="1" max="30" step="1" placeholder="Fx 5" aria-describedby="period-length-help" aria-required="true" />
+                    <p id="period-length-help" class="cycle-muted">Fx 5 dage: Start den 20. markerer den 20.–24. og afsluttes automatisk derefter. Du kan altid ændre slutdatoen.</p>
+                    <div class="cycle-prediction-settings">
+                        <h2>Beregning af forventede dage</h2>
+                        <label class="cycle-symptom cycle-automatic-option"><InputCheckbox @bind-Value="_form.UseAutomaticPrediction" /><span class="cycle-option-label">Brug min historik til forventninger</span></label>
+                        @if (_prediction?.CanUseAutomaticPrediction == true)
+                        {
+                            <p class="cycle-muted">Historikken foreslår @_prediction.SuggestedCycleLength cyklusdage og @_prediction.SuggestedPeriodLength menstruationsdage. Median fra de seneste @_prediction.CycleSampleCount målte cyklusser og @_prediction.PeriodSampleCount afsluttede menstruationer.</p>
+                        }
+                        else
+                        {
+                            <p class="cycle-muted">Du kan vælge historik nu. Dine indtastede længder bruges, indtil der er mindst tre målte, afsluttede cyklusser (@Math.Min(_prediction?.CycleSampleCount ?? 0, 3) af 3). Derefter bruges historikken automatisk, hvis valget er slået til.</p>
+                            @if ((_prediction?.CycleSampleCount ?? 0) >= 3)
+                            { <p class="cycle-muted">Historikken giver endnu ikke gyldige længder. Du kan fortsætte med dine egne længder.</p> }
+                        }
+                        @if (_form.TypicalCycleLength.HasValue && _form.TypicalPeriodLength.HasValue)
+                        { <p class="cycle-prediction-preview">Forventninger bruger @PreviewCycleLength cyklusdage og @PreviewPeriodLength menstruationsdage.</p> }
+                        <p class="cycle-muted">Automatisk beregning bruger op til seks registreringer og afrunder til hele dage. Dine egne længder bevares, så du kan skifte tilbage.</p>
+                    </div>
+                    <div class="cycle-actions"><button type="submit" disabled="@(_refreshing || _conflict)">@(_busy ? "Gemmer ..." : "Gem indstillinger")</button><a href="@BackUrl">Annuller</a></div>
+                </fieldset>
+            </EditForm>
+        </section>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromQuery(Name = "date")] public string? RequestedDate { get; set; }
+    private CycleSettingsForm _form = new();
+    private CyclePredictionItem? _prediction;
+    private int? PreviewCycleLength => _form.UseAutomaticPrediction && _prediction?.CanUseAutomaticPrediction == true ? _prediction.SuggestedCycleLength : _form.TypicalCycleLength;
+    private int? PreviewPeriodLength => _form.UseAutomaticPrediction && _prediction?.CanUseAutomaticPrediction == true ? _prediction.SuggestedPeriodLength : _form.TypicalPeriodLength;
+    private int _revision, _version;
+    private bool _dirty, _busy, _loading, _ready, _disposed;
+    private bool _refreshing, _conflict;
+    private DateOnly? _today;
+    private string? _refreshError;
+    private string? _error;
+    private string? _lastError;
+    private ElementReference _errorElement;
+    private DateOnly _date;
+    private UnsavedChangesGuard _guard = null!;
+    private string BackUrl => $"/cycle?date={CycleLabels.Iso(_date)}";
+    protected override async Task OnParametersSetAsync()
+    {
+        int version = ++_version; _date = CycleLabels.ParseDate(RequestedDate);
+        _loading = true; _ready = false; _dirty = false; _error = null; _conflict = false; _refreshing = false; _refreshError = null; _today = null;
+        try
+        {
+            await ReadAndApplyAsync(version, preserveChanges: false);
+        }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Indstillingerne kunne ikke indlæses. Gå tilbage, og prøv igen."; }
+        finally { if (!_disposed && version == _version) _loading = false; }
+    }
+    private async Task ReadAndApplyAsync(int version, bool preserveChanges)
+    {
+        var value = await Api.GetAsync(_date);
+        if (_disposed || version != _version) return;
+        bool keepDraft = preserveChanges && (_dirty || _conflict);
+        _today = value.Today; _prediction = value.Prediction;
+        if (keepDraft && _revision != value.Revision)
+        { _conflict = true; _error = "Der er nye cyklusoplysninger på serveren. Dine ugemte rettelser er bevaret."; }
+        if (!keepDraft)
+        {
+            _revision = value.Revision;
+            _form = new() { TypicalCycleLength = value.TypicalCycleLength, TypicalPeriodLength = value.TypicalPeriodLength, UseAutomaticPrediction = _prediction?.UseAutomaticPrediction ?? false };
+            _dirty = false; _conflict = false; _error = null;
+        }
+        _ready = true; _refreshError = null;
+    }
+    private async Task RefreshAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing) return;
+        int version = _version; _refreshing = true; StateHasChanged();
+        try { await ReadAndApplyAsync(version, preserveChanges: true); }
+        catch (Exception) { if (!_disposed && version == _version) _refreshError = "Indstillingerne kunne ikke opdateres. Dine rettelser er stadig her."; }
+        finally { if (!_disposed && version == _version) { _refreshing = false; StateHasChanged(); } }
+    }
+    private async Task ReloadAsync()
+    {
+        if (_disposed || _busy || _loading || _refreshing) return;
+        int version = _version; _busy = true;
+        try { await ReadAndApplyAsync(version, preserveChanges: false); }
+        catch (Exception) { if (!_disposed && version == _version) _error = "De nyeste oplysninger kunne ikke hentes. Dine rettelser er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_disposed || _lastError == _error) return;
+        _lastError = _error;
+        if (_error is not null) await _errorElement.FocusAsync();
+    }
+    private void MarkDirty() { if (!_busy) _dirty = true; }
+    private async Task SaveAsync()
+    {
+        if (_busy || _refreshing || _conflict || !_ready || _disposed) return;
+        int version = _version; string destination = BackUrl; _busy = true; _error = null;
+        try
+        {
+            await Api.SaveSettingsAsync(new(_form.TypicalCycleLength, _revision, _form.TypicalPeriodLength, _form.UseAutomaticPrediction));
+            if (_disposed || version != _version) return;
+            _dirty = false; _busy = false; _guard.NavigateAfterSave(destination);
+        }
+        catch (ApiRequestException e) { if (!_disposed && version == _version) { _error = e.Message; _conflict |= e.StatusCode == HttpStatusCode.Conflict; } }
+        catch (Exception) { if (!_disposed && version == _version) _error = "Indstillingerne kunne ikke gemmes. Dine rettelser er stadig her; prøv igen."; }
+        finally { if (!_disposed && version == _version) _busy = false; }
+    }
+    public void Dispose() { _disposed = true; ++_version; }
+}

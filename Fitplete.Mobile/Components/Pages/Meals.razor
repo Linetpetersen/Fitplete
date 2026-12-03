@@ -15,12 +15,12 @@
     <header class="dashboard-head">
         <span class="head-round-spacer" aria-hidden="true"></span>
         <div class="dashboard-date">
-            <button type="button" class="head-chevron" @onclick="() => ChangeDateAsync(-1)" aria-label="Forrige dag">‹</button>
+            <button type="button" class="head-chevron" @onclick="() => ChangeWeek(-1)" aria-label="Forrige uge" disabled="@_busy">‹</button>
             <div>
                 <h1>@DayTitle</h1>
                 <span>@LongDate</span>
             </div>
-            <button type="button" class="head-chevron" @onclick="() => ChangeDateAsync(1)" aria-label="Næste dag">›</button>
+            <button type="button" class="head-chevron" @onclick="() => ChangeWeek(1)" aria-label="Næste uge" disabled="@_busy">›</button>
         </div>
         <button type="button" class="head-round" aria-label="Mine ernæringsmål" title="Ernæringsmål" @onclick="OpenGoals">⚙</button>
     </header>
@@ -193,6 +193,7 @@
 
     private static readonly CultureInfo Danish = new("da-DK");
     private DateOnly _date = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly _weekAnchor = DateOnly.FromDateTime(DateTime.Today);
     private MealDayItem _day = new();
     private NutritionGoalItem _goals = new();
     private bool _busy;
@@ -228,9 +229,9 @@
     {
         get
         {
-            int offset = ((int)_date.DayOfWeek + 6) % 7;
-            DateOnly monday = _date.AddDays(-offset);
-            return Enumerable.Range(0, 7).Select(index => monday.AddDays(index)).ToList();
+            int monday = _weekAnchor.DayNumber - ((int)_weekAnchor.DayOfWeek + 6) % 7;
+            return Enumerable.Range(0, 7).Select(index => monday + index).Where(day => day <= DateOnly.MaxValue.DayNumber)
+                .Select(DateOnly.FromDayNumber).ToList();
         }
     }
 
@@ -268,6 +269,7 @@
         }
 
         _date = date;
+        _weekAnchor = date;
         _loaded = true;
         await LoadAsync();
     }
@@ -281,9 +283,10 @@
         });
     }
 
-    private async Task ChangeDateAsync(int delta)
+    private void ChangeWeek(int weeks)
     {
-        await SelectDateAsync(_date.AddDays(delta));
+        if (_busy) return;
+        _weekAnchor = DateOnly.FromDayNumber(Math.Clamp(_weekAnchor.DayNumber + weeks * 7, 1, DateOnly.MaxValue.DayNumber));
     }
 
     private async Task SelectDateAsync(DateOnly date)

@@ -1,5 +1,6 @@
 ﻿using Fitplete.Application.Account.DTOs;
 using Fitplete.Application.Account.Interfaces;
+using Fitplete.Application.Account.Exceptions;
 using Fitplete.Domain.Account;
 
 namespace Fitplete.Application.Account.Services;
@@ -8,11 +9,13 @@ public sealed class AccountService
 {
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _passwordHasher;
+    private readonly TimeProvider _time;
 
-    public AccountService(IUserRepository users, IPasswordHasher passwordHasher)
+    public AccountService(IUserRepository users, IPasswordHasher passwordHasher, TimeProvider? timeProvider = null)
     {
         _users = users;
         _passwordHasher = passwordHasher;
+        _time = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<UserResponse> RegisterAsync(
@@ -47,16 +50,27 @@ public sealed class AccountService
         ArgumentNullException.ThrowIfNull(request);
 
         string normalizedEmail = NormalizeEmail(request.Email);
-        User? user = await _users.GetByEmailAsync(normalizedEmail, cancellationToken);
-
-        if (user is null ||
-            string.IsNullOrEmpty(request.Password) ||
-            !_passwordHasher.VerifyPassword(user.PasswordHash, request.Password))
+        while (true)
         {
-            throw new UnauthorizedAccessException("Invalid email or password.");
-        }
+            cancellationToken.ThrowIfCancellationRequested();
+            User? user = await _users.GetByEmailAsync(normalizedEmail, cancellationToken);
+            if (user is null) throw new UnauthorizedAccessException("Invalid email or password.");
+            DateTime nowUtc = _time.GetUtcNow().UtcDateTime;
+            if (user.IsLoginLocked(nowUtc)) throw new LoginLockedException(user.LoginLockedUntilUtc!.Value, nowUtc);
 
-        return ToResponse(user);
+            int revision = user.LoginRevision;
+            string passwordHash = user.PasswordHash;
+            bool valid = !string.IsNullOrEmpty(request.Password) && _passwordHasher.VerifyPassword(passwordHash, request.Password);
+            if (valid) user.RecordSuccessfulLogin(nowUtc);
+            else user.RecordFailedLogin(nowUtc);
+
+            // Concurrent requests must re-read the current lock and password before they can issue a session.
+            if (!await _users.TrySaveLoginStateAsync(user, revision, passwordHash, normalizedEmail, cancellationToken)) continue;
+            if (user.IsLoginLocked(nowUtc)) throw new LoginLockedException(user.LoginLockedUntilUtc!.Value, nowUtc);
+            if (!valid) throw new UnauthorizedAccessException("Invalid email or password.");
+
+            return ToResponse(user);
+        }
     }
 
     public async Task<UserResponse?> GetProfileAsync(
@@ -104,8 +118,8 @@ public sealed class AccountService
         }
 
         ValidatePassword(request.NewPassword);
-        user.ChangePasswordHash(_passwordHasher.HashPassword(request.NewPassword));
-        await _users.UpdateAsync(user, cancellationToken);
+        await _users.ChangePasswordAndRevokeSessionsAsync(user.Id, user.PasswordHash,
+            _passwordHasher.HashPassword(request.NewPassword), DateTime.UtcNow, cancellationToken);
     }
 
     public async Task DeleteAccountAsync(

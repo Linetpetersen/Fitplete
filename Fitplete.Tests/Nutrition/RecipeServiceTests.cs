@@ -13,6 +13,77 @@ public sealed class RecipeServiceTests
     private static readonly Guid OwnerId = Guid.NewGuid();
 
     [Test]
+    public async Task UpdateComplete_StaleRevision_PreservesLatestDetailsAndSnapshots()
+    {
+        var foods = new FakeFoodRepository();
+        var service = new RecipeService(new FakeRecipeRepository(), foods);
+        var food = new Food("Original food", 370m, 13m, 60m, 7m, null);
+        await foods.AddAsync(food);
+        var created = await service.CreateCompleteAsync(new("Original", 2, [new(food.Id, 100m)]), OwnerId);
+        Assert.That(created.Revision, Is.EqualTo(1));
+        food.Update("Changed food", 400m, 20m, 61m, 8m, 11m);
+
+        var updated = await service.UpdateCompleteAsync(created.Id,
+            new("Latest", 3, [new(food.Id, 150m)], created.Revision), OwnerId);
+        Assert.That(updated.Revision, Is.EqualTo(2));
+        await Assert.ThrowsAsync<RecipeConflictException>(() => service.UpdateCompleteAsync(created.Id,
+            new("Stale", 4, [new(food.Id, 200m)], created.Revision), OwnerId));
+        var reloaded = (await service.GetByIdAsync(created.Id))!;
+        Assert.That(reloaded.Name, Is.EqualTo("Latest"));
+        Assert.That(reloaded.Portions, Is.EqualTo(3));
+        Assert.That(reloaded.Revision, Is.EqualTo(2));
+        Assert.That(reloaded.Ingredients.Single().Grams, Is.EqualTo(150m));
+        Assert.That(reloaded.Ingredients.Single().FoodNameSnapshot, Is.EqualTo("Original food"));
+        Assert.That(reloaded.TotalNutrition.Calories, Is.EqualTo(555m));
+    }
+
+    [TestCase(null)]
+    [TestCase(0)]
+    [TestCase(-1)]
+    public async Task UpdateAndDelete_MissingOrInvalidRevision_LeaveRecipeUntouched(int? revision)
+    {
+        var foods = new FakeFoodRepository();
+        var service = new RecipeService(new FakeRecipeRepository(), foods);
+        var food = new Food("Food", 370m, 13m, 60m, 7m, null);
+        await foods.AddAsync(food);
+        var created = await service.CreateCompleteAsync(new("Original", 2, [new(food.Id, 100m)]), OwnerId);
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdateCompleteAsync(created.Id,
+            new("Changed", 3, [new(food.Id, 150m)], revision), OwnerId));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.DeleteAsync(created.Id, OwnerId, revision));
+        var reloaded = (await service.GetByIdAsync(created.Id))!;
+        Assert.That(reloaded.Name, Is.EqualTo("Original"));
+        Assert.That(reloaded.Revision, Is.EqualTo(1));
+        Assert.That(reloaded.Ingredients.Single().Grams, Is.EqualTo(100m));
+    }
+
+    [Test]
+    public async Task Delete_StaleRevision_IsRejectedAndLatestRevisionCanDelete()
+    {
+        var service = new RecipeService(new FakeRecipeRepository(), new FakeFoodRepository());
+        var created = await service.CreateAsync(new("Original", 2), OwnerId);
+        var updated = await service.UpdateAsync(created.Id, new("Latest", 3), OwnerId);
+        Assert.That(updated.Revision, Is.EqualTo(2));
+        await Assert.ThrowsAsync<RecipeConflictException>(() => service.DeleteAsync(created.Id, OwnerId, created.Revision));
+        Assert.That((await service.GetByIdAsync(created.Id))!.Name, Is.EqualTo("Latest"));
+        await service.DeleteAsync(created.Id, OwnerId, updated.Revision);
+        Assert.That(await service.GetByIdAsync(created.Id), Is.Null);
+    }
+
+    [Test]
+    public async Task IngredientMutations_AlsoAdvanceRecipeRevision()
+    {
+        var foods = new FakeFoodRepository();
+        var service = new RecipeService(new FakeRecipeRepository(), foods);
+        var food = new Food("Food", 1m, 2m, 3m, 4m, null);
+        await foods.AddAsync(food);
+        var created = await service.CreateAsync(new("Original", 2), OwnerId);
+        var added = await service.AddIngredientAsync(created.Id, new(food.Id, 100m), OwnerId);
+        var resized = await service.UpdateIngredientAsync(created.Id, food.Id, new(150m), OwnerId);
+        var removed = await service.RemoveIngredientAsync(created.Id, food.Id, OwnerId);
+        Assert.That(new[] { created.Revision, added.Revision, resized.Revision, removed.Revision }, Is.EqualTo(new[] { 1, 2, 3, 4 }));
+    }
+
+    [Test]
     public async Task CreateAsync_ValidRequest_SavesRecipe()
     {
         var recipes = new FakeRecipeRepository();
@@ -125,7 +196,7 @@ public sealed class RecipeServiceTests
         var service = new RecipeService(new FakeRecipeRepository(), new FakeFoodRepository());
         RecipeResponse recipe = await service.CreateAsync(new CreateRecipeRequest("Oatmeal", 2), OwnerId);
 
-        await service.DeleteAsync(recipe.Id, OwnerId);
+        await service.DeleteAsync(recipe.Id, OwnerId, recipe.Revision);
 
         RecipeResponse? result = await service.GetByIdAsync(recipe.Id);
         Assert.That(result, Is.Null);
@@ -242,7 +313,7 @@ public sealed class RecipeServiceTests
 
         await Assert.ThrowsAsync<KeyNotFoundException>(() => service.UpdateCompleteAsync(
             created.Id, new SaveCompleteRecipeRequest("Changed", 3,
-            [new RecipeIngredientInput(oats.Id, 150m), new RecipeIngredientInput(Guid.NewGuid(), 100m)]), OwnerId));
+            [new RecipeIngredientInput(oats.Id, 150m), new RecipeIngredientInput(Guid.NewGuid(), 100m)], created.Revision), OwnerId));
 
         RecipeResponse? reloaded = await service.GetByIdAsync(created.Id);
         Assert.That(reloaded!.Name, Is.EqualTo("Original"));
@@ -262,7 +333,7 @@ public sealed class RecipeServiceTests
         oats.Update("New Oats", 400m, 20m, 60m, 7m, 10m);
 
         RecipeResponse updated = await service.UpdateCompleteAsync(created.Id,
-            new SaveCompleteRecipeRequest("Edited", 3, [new RecipeIngredientInput(oats.Id, 150m)]), OwnerId);
+            new SaveCompleteRecipeRequest("Edited", 3, [new RecipeIngredientInput(oats.Id, 150m)], created.Revision), OwnerId);
         Assert.That(updated.TotalNutrition.Calories, Is.EqualTo(555m));
         Assert.That(updated.Ingredients.Single().FoodNameSnapshot, Is.EqualTo("Oats"));
     }

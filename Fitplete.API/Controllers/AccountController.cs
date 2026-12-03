@@ -1,5 +1,4 @@
 using Fitplete.Application.Account.DTOs;
-using Fitplete.Application.Account.Interfaces;
 using Fitplete.Application.Account.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,16 +12,13 @@ public sealed class AccountController : ControllerBase
 {
     private readonly AccountService _accountService;
     private readonly SessionService _sessionService;
-    private readonly IRefreshSessionRepository _refreshSessions;
 
     public AccountController(
         AccountService accountService,
-        SessionService sessionService,
-        IRefreshSessionRepository refreshSessions)
+        SessionService sessionService)
     {
         _accountService = accountService;
         _sessionService = sessionService;
-        _refreshSessions = refreshSessions;
     }
 
     [AllowAnonymous]
@@ -122,10 +118,6 @@ public sealed class AccountController : ControllerBase
         await _accountService.ChangePasswordAsync(
             userId,
             request,
-            cancellationToken);
-
-        await _refreshSessions.RevokeAllForUserAsync(
-            userId,
             cancellationToken);
 
         return NoContent();

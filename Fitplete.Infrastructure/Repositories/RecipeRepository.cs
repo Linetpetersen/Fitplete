@@ -1,4 +1,5 @@
 using Fitplete.Application.Nutrition.Interfaces;
+using Fitplete.Application.Nutrition.Exceptions;
 using Fitplete.Domain.Nutrition;
 using Fitplete.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -58,7 +59,7 @@ public sealed class RecipeRepository : IRecipeRepository
         Recipe recipe,
         CancellationToken cancellationToken = default)
     {
-        await _context.SaveChangesAsync(cancellationToken);
+        await SaveAsync(cancellationToken);
     }
 
     public async Task DeleteAsync(
@@ -66,6 +67,18 @@ public sealed class RecipeRepository : IRecipeRepository
         CancellationToken cancellationToken = default)
     {
         _context.Recipes.Remove(recipe);
-        await _context.SaveChangesAsync(cancellationToken);
+        await SaveAsync(cancellationToken);
+    }
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new RecipeConflictException();
+        }
     }
 }

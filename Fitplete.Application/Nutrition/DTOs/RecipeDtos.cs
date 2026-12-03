@@ -9,7 +9,8 @@ public sealed record RecipeIngredientInput(Guid FoodId, decimal Grams);
 public sealed record SaveCompleteRecipeRequest(
     string Name,
     int Portions,
-    IReadOnlyList<RecipeIngredientInput> Ingredients);
+    IReadOnlyList<RecipeIngredientInput> Ingredients,
+    int? Revision = null);
 
 public sealed record UpdateRecipeRequest(string Name, int Portions);
 
@@ -35,4 +36,5 @@ public sealed record RecipeResponse(
     Guid? CreatedByUserId,
     IReadOnlyList<RecipeIngredientResponse> Ingredients,
     NutritionValues TotalNutrition,
-    NutritionValues PerPortionNutrition);
+    NutritionValues PerPortionNutrition,
+    int Revision = 1);
